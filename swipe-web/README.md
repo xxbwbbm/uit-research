@@ -49,13 +49,15 @@ Phải chạy qua một máy chủ web. Mở trực tiếp file `index.html` s�
 | `demo.html` | Trang demo (chơi thử 3 video, mở pack, cutscene, bộ sưu tập). Chỉ mở được khi đã nhập mã debug. Dữ liệu lưu riêng với khóa `demo:` |
 | `app.js`, `style.css` | Logic và giao diện |
 | `config.json` | Mọi tham số: thời gian, số video, câu hỏi, hạng thẻ, backend, mã debug (dạng băm) |
-| `videos.json` | Danh sách video |
-| `cards.json` | Danh sách thẻ mèo |
+| `videos.json` | Danh sách video (dự phòng khi bảng `videos` trống) |
+| `cards.json` | Danh sách thẻ mèo (dự phòng khi không đọc được bảng `cards`) |
 | `supabase.sql` | Bảng, RLS, hàm RPC của database |
 | `tools/make_videos_json.py` | Tạo `videos.json` từ CSV |
 | `tools/make_cards_json.py` | Tạo `cards.json` từ `cards.csv` |
 | `tools/set_debug_pass.py` | Đổi mã debug |
 | `tools/demo_videos.csv` | Mẫu CSV danh sách video |
+| `tools/videos_to_sql.py` | Tạo câu lệnh SQL nạp video từ CSV vào bảng `videos` |
+| `tools/cards_to_sql.py` | Tạo câu lệnh SQL nạp `cards.json` vào bảng `cards` |
 | `chay_web.bat` | Chạy web trên Windows (chỉ có trên máy, không đưa lên GitHub) |
 
 Ảnh thẻ mèo nằm ngoài `swipe-web/`, trong các thư mục `angel/`, `common/`, `evil/`, `legendary/`, `mythic/`, `rare/`, `uncommon/`. Đường dẫn đặt ở `cards_base` (mặc định `../`).
@@ -82,6 +84,7 @@ Phải chạy qua một máy chủ web. Mở trực tiếp file `index.html` s�
 | `consent`, `consent_is_draft` | Văn bản đồng ý tham gia. Đang là **bản nháp**, cần GVHD duyệt | |
 | `collection` | Bố cục bộ sưu tập | |
 | `backend` | `local` hoặc `supabase` (URL + khóa publishable) | `supabase` |
+| `cards_source` | `local` (ảnh cạnh `swipe-web`, theo `cards_base`) hoặc `storage` (bucket `cards` trên Supabase) | `local` |
 | `debug.pass_sha256` | Mã debug dạng băm | |
 
 ## Danh sách video
@@ -130,10 +133,19 @@ Web là trang tĩnh, code công khai. Mã debug chỉ chặn người lạ mở 
   - `participants`: người tham gia; mã khôi phục chỉ lưu dạng băm.
   - `ratings`: mỗi dòng là một câu trả lời.
   - `inventory`: thẻ mèo đã nhận.
+  - `videos`: danh sách video cần chấm, theo từng `study_id`. Ngoài cột web dùng (`id`, `platform`, `duration_s`, `channel_id`, `is_gold`, `target_votes`, `active`) còn có cột chỉ để phân tích: `url`, `expected`, `source_account`, `seed_topic`, `rank_in_feed`, `crawl_date`, `ai_label` (`ai` / `not_ai` / `unknown`), `ai_evidence`, `note`.
+  - `cards`: 999 thẻ mèo (`id`, `file`, `tier`, `image_path`, `active`), đã nạp từ `cards.json`.
+  - Storage bucket `cards` (công khai): chỗ để ảnh thẻ mèo. **Đang trống.**
+- **Web lấy dữ liệu từ đâu:** có database thì web đọc video qua hàm `get_videos(study_id)` và đọc thẻ từ bảng `cards`. Bảng `videos` trống (hoặc lỗi mạng) thì web dùng `videos.json`, tương tự `cards.json`. Dòng đầu bảng ⚙ debug cho biết đang dùng nguồn nào.
+- **Thêm video:** Table Editor → `videos` → Insert → *Import data from CSV*, hoặc `python tools/videos_to_sql.py videos.csv <study_id> > videos_seed.sql` rồi chạy trong SQL Editor. `study_id` phải khớp `config.json`. Video hỏng thì đặt `active = false`, đừng xóa.
+- **Ảnh thẻ trong Storage:** upload các thư mục `angel/`, `common/`... vào bucket `cards` (giữ nguyên tên thư mục), rồi đặt `cards_source` trong `config.json` thành `storage`. Hiện đang là `local` (đọc ảnh cạnh thư mục `swipe-web`).
 - **Bảo mật:** RLS bật trên cả 3 bảng. Khóa công khai chỉ được **thêm** dòng; đọc, sửa, xóa đều bị chặn (đã thử: SELECT và DELETE trả về 401). Đọc dữ liệu tối thiểu qua 3 hàm `security definer`:
   - `video_counts`: số người đã chấm mỗi video.
   - `restore_participant`: lấy lại bộ sưu tập bằng mã.
   - `video_time_stats`: thời gian chấm trung bình.
+  - `get_videos`: danh sách video đang dùng của một đợt, **không trả** `expected`, `ai_label`, `source_account` để người chấm không thấy đáp án video kiểm tra hay nhãn AI.
+
+  Bảng `cards` thì web được đọc trực tiếp (không nhạy cảm). Bảng `videos` không có quyền đọc trực tiếp.
 - **Dựng lại từ đầu:** tạo project mới, chạy toàn bộ `supabase.sql` trong SQL Editor, rồi sửa `backend` trong `config.json`.
 - **Xem và xuất dữ liệu:** Supabase Dashboard → Table Editor → `ratings` → Export → CSV.
 - **Mất mạng lúc gửi:** web giữ dữ liệu trong trình duyệt và gửi lại ở lần mở sau.
@@ -165,7 +177,7 @@ Thời gian trung bình hiện ở màn giới thiệu là thời gian chấm **
 
 ## Trước khi mở khảo sát thật
 
-- [ ] Thay `videos.json` (đang là **40 video demo giả**) bằng danh sách YouTube Shorts thật, kèm video kiểm tra (`gold`, `expected`).
+- [ ] Nạp danh sách YouTube Shorts thật vào bảng `videos` (đúng `study_id`), kèm video kiểm tra (`is_gold`, `expected`). Bảng còn trống thì web vẫn dùng 40 video demo giả trong `videos.json`.
 - [ ] Kiểm tra từng video còn nhúng được (dùng "Thử video" hoặc chạy thử một phiên).
 - [ ] Đổi `study_id` (ví dụ `pilot-001` cho đợt chạy thử, `main-2027` cho đợt chính), rồi đặt lại mã debug.
 - [ ] Chốt câu hỏi phụ (bật hoặc tắt "Trông như do AI tạo ra?") và tăng `config_version`.

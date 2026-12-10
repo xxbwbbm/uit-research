@@ -1,5 +1,5 @@
 -- =====================================================================
--- Supabase: 3 bảng (participants, ratings, inventory) + 2 hàm RPC
+-- Supabase: 5 bảng (participants, ratings, inventory, videos, cards) + 4 hàm RPC + bucket ảnh "cards"
 -- Chạy toàn bộ file này trong Supabase -> SQL Editor.
 -- Nguyên tắc bảo mật: khóa "anon" chỉ được GHI (insert), không được ĐỌC bảng.
 -- Việc đọc đi qua 2 hàm security definer bên dưới (chỉ trả về dữ liệu tối thiểu).
@@ -75,6 +75,7 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function video_counts(text, text) from public;
 grant execute on function video_counts(text, text) to anon;
+revoke execute on function video_counts(text, text) from authenticated;
 
 -- ---------- RPC 2: khôi phục bộ sưu tập bằng mã (đưa vào dạng băm) ----------
 create or replace function restore_participant(p_code_hash text)
@@ -89,6 +90,7 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function restore_participant(text) from public;
 grant execute on function restore_participant(text) to anon;
+revoke execute on function restore_participant(text) from authenticated;
 
 -- ---------- RPC 3: thời gian trung bình để chấm MỘT video (bỏ < 3 giây hoặc > 5 phút) ----------
 create or replace function video_time_stats(p_study text, p_question text)
@@ -100,6 +102,7 @@ language sql security definer set search_path = public as $$
 $$;
 revoke all on function video_time_stats(text, text) from public;
 grant execute on function video_time_stats(text, text) to anon;
+revoke execute on function video_time_stats(text, text) from authenticated;
 
 -- ---------- Gợi ý: xuất dữ liệu ----------
 -- Supabase -> Table Editor -> ratings -> Export CSV, hoặc:
@@ -160,6 +163,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function get_videos(text) from public;
 grant execute on function get_videos(text) to anon;
+revoke execute on function get_videos(text) from authenticated;
 
 insert into storage.buckets (id, name, public) values ('cards', 'cards', true) on conflict (id) do nothing;
 -- Nạp danh sách thẻ từ cards.json: python tools/cards_to_sql.py > cards_seed.sql rồi chạy trong SQL Editor.
