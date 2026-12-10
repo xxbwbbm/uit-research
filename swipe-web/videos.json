@@ -1,0 +1,362 @@
+[
+ {
+  "id": "demo01",
+  "platform": "demo",
+  "duration_s": 40,
+  "stratum": "30-45",
+  "channel_id": "ch03",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo02",
+  "platform": "demo",
+  "duration_s": 57,
+  "stratum": "45-60",
+  "channel_id": "ch11",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo03",
+  "platform": "demo",
+  "duration_s": 20,
+  "stratum": "20-30",
+  "channel_id": "ch02",
+  "gold": true,
+  "expected": "yes"
+ },
+ {
+  "id": "demo04",
+  "platform": "demo",
+  "duration_s": 33,
+  "stratum": "30-45",
+  "channel_id": "ch06",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo05",
+  "platform": "demo",
+  "duration_s": 46,
+  "stratum": "45-60",
+  "channel_id": "ch09",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo06",
+  "platform": "demo",
+  "duration_s": 23,
+  "stratum": "20-30",
+  "channel_id": "ch01",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo07",
+  "platform": "demo",
+  "duration_s": 32,
+  "stratum": "30-45",
+  "channel_id": "ch07",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo08",
+  "platform": "demo",
+  "duration_s": 58,
+  "stratum": "45-60",
+  "channel_id": "ch02",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo09",
+  "platform": "demo",
+  "duration_s": 23,
+  "stratum": "20-30",
+  "channel_id": "ch02",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo10",
+  "platform": "demo",
+  "duration_s": 43,
+  "stratum": "30-45",
+  "channel_id": "ch01",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo11",
+  "platform": "demo",
+  "duration_s": 48,
+  "stratum": "45-60",
+  "channel_id": "ch04",
+  "gold": true,
+  "expected": "no"
+ },
+ {
+  "id": "demo12",
+  "platform": "demo",
+  "duration_s": 30,
+  "stratum": "20-30",
+  "channel_id": "ch11",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo13",
+  "platform": "demo",
+  "duration_s": 31,
+  "stratum": "30-45",
+  "channel_id": "ch10",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo14",
+  "platform": "demo",
+  "duration_s": 57,
+  "stratum": "45-60",
+  "channel_id": "ch01",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo15",
+  "platform": "demo",
+  "duration_s": 23,
+  "stratum": "20-30",
+  "channel_id": "ch01",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo16",
+  "platform": "demo",
+  "duration_s": 34,
+  "stratum": "30-45",
+  "channel_id": "ch05",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo17",
+  "platform": "demo",
+  "duration_s": 58,
+  "stratum": "45-60",
+  "channel_id": "ch03",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo18",
+  "platform": "demo",
+  "duration_s": 28,
+  "stratum": "20-30",
+  "channel_id": "ch02",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo19",
+  "platform": "demo",
+  "duration_s": 39,
+  "stratum": "30-45",
+  "channel_id": "ch09",
+  "gold": true,
+  "expected": "yes"
+ },
+ {
+  "id": "demo20",
+  "platform": "demo",
+  "duration_s": 50,
+  "stratum": "45-60",
+  "channel_id": "ch02",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo21",
+  "platform": "demo",
+  "duration_s": 29,
+  "stratum": "20-30",
+  "channel_id": "ch10",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo22",
+  "platform": "demo",
+  "duration_s": 36,
+  "stratum": "30-45",
+  "channel_id": "ch06",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo23",
+  "platform": "demo",
+  "duration_s": 48,
+  "stratum": "45-60",
+  "channel_id": "ch09",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo24",
+  "platform": "demo",
+  "duration_s": 21,
+  "stratum": "20-30",
+  "channel_id": "ch10",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo25",
+  "platform": "demo",
+  "duration_s": 31,
+  "stratum": "30-45",
+  "channel_id": "ch10",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo26",
+  "platform": "demo",
+  "duration_s": 51,
+  "stratum": "45-60",
+  "channel_id": "ch08",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo27",
+  "platform": "demo",
+  "duration_s": 30,
+  "stratum": "20-30",
+  "channel_id": "ch09",
+  "gold": true,
+  "expected": "no"
+ },
+ {
+  "id": "demo28",
+  "platform": "demo",
+  "duration_s": 43,
+  "stratum": "30-45",
+  "channel_id": "ch06",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo29",
+  "platform": "demo",
+  "duration_s": 59,
+  "stratum": "45-60",
+  "channel_id": "ch10",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo30",
+  "platform": "demo",
+  "duration_s": 27,
+  "stratum": "20-30",
+  "channel_id": "ch06",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo31",
+  "platform": "demo",
+  "duration_s": 39,
+  "stratum": "30-45",
+  "channel_id": "ch04",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo32",
+  "platform": "demo",
+  "duration_s": 50,
+  "stratum": "45-60",
+  "channel_id": "ch12",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo33",
+  "platform": "demo",
+  "duration_s": 23,
+  "stratum": "20-30",
+  "channel_id": "ch02",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo34",
+  "platform": "demo",
+  "duration_s": 39,
+  "stratum": "30-45",
+  "channel_id": "ch09",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo35",
+  "platform": "demo",
+  "duration_s": 60,
+  "stratum": "45-60",
+  "channel_id": "ch06",
+  "gold": true,
+  "expected": "yes"
+ },
+ {
+  "id": "demo36",
+  "platform": "demo",
+  "duration_s": 27,
+  "stratum": "20-30",
+  "channel_id": "ch05",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo37",
+  "platform": "demo",
+  "duration_s": 32,
+  "stratum": "30-45",
+  "channel_id": "ch02",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo38",
+  "platform": "demo",
+  "duration_s": 58,
+  "stratum": "45-60",
+  "channel_id": "ch03",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo39",
+  "platform": "demo",
+  "duration_s": 25,
+  "stratum": "20-30",
+  "channel_id": "ch03",
+  "gold": false,
+  "expected": null
+ },
+ {
+  "id": "demo40",
+  "platform": "demo",
+  "duration_s": 45,
+  "stratum": "30-45",
+  "channel_id": "ch07",
+  "gold": true,
+  "expected": "no"
+ }
+]

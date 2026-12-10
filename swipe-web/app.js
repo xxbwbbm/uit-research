@@ -1,0 +1,971 @@
+'use strict';
+/* =====================================================================
+ * Web quẹt đánh giá video ngắn (prototype)
+ * - Mọi tham số nằm trong config.json (số giây xem tối thiểu, câu hỏi, hạng thẻ...)
+ * - Dữ liệu lưu ở dạng "dài": 1 dòng cho mỗi (người, video, câu hỏi)
+ * - backend: "local" (localStorage) hoặc "supabase" (xem supabase.sql)
+ * ===================================================================== */
+
+/* ---------- tiện ích ---------- */
+const $ = (sel, root = document) => root.querySelector(sel);
+
+const render = (...nodes) => root().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false));
+
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style' && typeof v === 'object') {
+      for (const [sk, sv] of Object.entries(v)) {
+        if (sk.startsWith('--')) e.style.setProperty(sk, sv); else e.style[sk] = sv;
+      }
+    }
+    else if (k.startsWith('on') && typeof v === 'function') e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+
+const MEM = {};
+const lsKey = k => (window.DEMO ? k.replace(/^swipe:/, 'demo:') : k);
+const LS = {
+  get(k, d) { k = lsKey(k);
+    try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); }
+    catch { return k in MEM ? MEM[k] : d; }
+  },
+  set(k, v) { k = lsKey(k);
+    try { localStorage.setItem(k, JSON.stringify(v)); } catch { MEM[k] = v; }
+  },
+  push(k, items) { const a = LS.get(k, []); a.push(...items); LS.set(k, a); },
+};
+
+function randInt(n) { // số nguyên ngẫu nhiên đều trong [0, n)
+  const a = new Uint32Array(1);
+  const lim = Math.floor(0x100000000 / n) * n;
+  do { crypto.getRandomValues(a); } while (a[0] >= lim);
+  return a[0] % n;
+}
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = randInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const x = [...b].map(v => v.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+async function sha256(s) {
+  if (crypto.subtle) {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  let n = 0; for (const c of s) n = (n * 31 + c.charCodeAt(0)) | 0;
+  return 'weak' + (n >>> 0).toString(16);
+}
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function makeCode() { let s = ''; for (let i = 0; i < 8; i++) s += CODE_ALPHABET[randInt(CODE_ALPHABET.length)]; return s; }
+const fmtCode = c => c.slice(0, 4) + '-' + c.slice(4);
+const normCode = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+function deviceInfo() {
+  return {
+    mobile: /Mobi|Android/i.test(navigator.userAgent),
+    touch: 'ontouchstart' in window,
+    w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1,
+  };
+}
+function toast(msg, ms = 2200) {
+  const t = h('div', { class: 'toast' }, msg);
+  document.body.append(t);
+  setTimeout(() => t.remove(), ms);
+}
+const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/* ---------- lưu trữ ---------- */
+function localStore() {
+  return {
+    name: 'local',
+    async flush() {},
+    async registerParticipant(p) { LS.push('swipe:participants', [p]); },
+    async addRatings(rows) { LS.push('swipe:ratings', rows); },
+    async addInventory(rows) { LS.push('swipe:inventory', rows); },
+    async videoCounts(study, qid) {
+      const o = {}, seen = {};
+      for (const r of LS.get('swipe:ratings', [])) {
+        if (r.study_id !== study || r.question_id !== qid) continue;
+        const k = r.rater_id + '|' + r.video_id;
+        if (seen[k]) continue; seen[k] = 1;
+        o[r.video_id] = (o[r.video_id] || 0) + 1;
+      }
+      return o;
+    },
+    async restore() { return null; },
+    async videoStats(study) { // thời gian trung bình để chấm MỘT video (bỏ < 3 giây hoặc > 5 phút)
+      const ms = LS.get('swipe:ratings', []).filter(r => r.study_id === study && r.question_id === (S.cfg.swipe && S.cfg.swipe.id)
+        && r.dwell_ms >= 3000 && r.dwell_ms <= 300000).map(r => r.dwell_ms);
+      return { n: ms.length, avg_ms: ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : 0 };
+    },
+  };
+}
+
+function supabaseStore(b) {
+  const base = b.supabase_url.replace(/\/$/, '');
+  const H = { apikey: b.supabase_anon_key, Authorization: 'Bearer ' + b.supabase_anon_key, 'Content-Type': 'application/json' };
+  async function post(table, rows) {
+    const r = await fetch(`${base}/rest/v1/${table}`, { method: 'POST', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify(rows) });
+    if (!r.ok) throw new Error(`${table} ${r.status}`);
+  }
+  async function send(table, rows) {
+    try { await post(table, rows); } catch { LS.push('swipe:pending', [{ table, rows }]); }
+  }
+  async function rpc(fn, args) {
+    const r = await fetch(`${base}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(args) });
+    if (!r.ok) throw new Error(`${fn} ${r.status}`);
+    return r.json();
+  }
+  return {
+    name: 'supabase',
+    async flush() { // gửi lại dữ liệu bị lỗi mạng trước đó
+      const q = LS.get('swipe:pending', []);
+      if (!q.length) return;
+      LS.set('swipe:pending', []);
+      for (const it of q) await send(it.table, it.rows);
+    },
+    registerParticipant: p => send('participants', [p]),
+    addRatings: rows => send('ratings', rows),
+    addInventory: rows => send('inventory', rows),
+    async videoCounts(study, qid) {
+      try {
+        const rows = await rpc('video_counts', { p_study: study, p_question: qid });
+        const o = {}; rows.forEach(r => { o[r.video_id] = Number(r.n); }); return o;
+      } catch { return {}; }
+    },
+    async restore(hash) { try { return await rpc('restore_participant', { p_code_hash: hash }); } catch { return null; } },
+    async videoStats(study) {
+      try { const r = await rpc('video_time_stats', { p_study: study, p_question: S.cfg.swipe.id }); return { n: Number(r.n), avg_ms: Number(r.avg_ms) }; }
+      catch { return { n: 0, avg_ms: 0 }; }
+    },
+  };
+}
+
+/* ---------- trình phát video ---------- */
+class BasePlayer {
+  constructor(video) {
+    this.video = video; this.acc = 0; this.playing = false; this.failed = false;
+    this.last = performance.now();
+    this.onFail = () => {}; this.onNeedTap = () => {};
+    this._t = setInterval(() => this._tick(), 200);
+  }
+  _tick() {
+    const n = performance.now();
+    if (this.playing && !document.hidden) this.acc += n - this.last;
+    this.last = n;
+  }
+  watchedMs() { this._tick(); return this.acc; }
+  fail(reason) { if (this.failed) return; this.failed = true; this.onFail(reason); }
+  muted() { return null; }
+  toggleMute() {}
+  destroy() { clearInterval(this._t); }
+}
+
+class DemoPlayer extends BasePlayer { // video giả để thử luồng, không cần mạng
+  mount(box) {
+    const v = this.video;
+    const hue = [...String(v.id)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
+    const emojis = ['🐱', '🎈', '🚗', '🦖', '🎵', '🍕', '🌈', '🤖'];
+    const timeEl = h('div', { class: 'demo-time' }, '0:00');
+    this.node = h('div', { class: 'demo-video', style: { '--h': hue } },
+      h('div', { class: 'demo-emoji' }, emojis[hue % emojis.length]),
+      h('div', null, `Video demo ${v.id}`),
+      timeEl);
+    box.append(this.node);
+    this.playing = true; this.last = performance.now();
+    this._u = setInterval(() => { timeEl.textContent = fmtTime((this.watchedMs() / 1000) % (v.duration_s || 30)); }, 250);
+  }
+  destroy() { super.destroy(); clearInterval(this._u); this.node && this.node.remove(); }
+}
+
+let ytLoader = null;
+function loadYT() {
+  if (ytLoader) return ytLoader;
+  ytLoader = new Promise(res => {
+    if (window.YT && window.YT.Player) return res(true);
+    window.onYouTubeIframeAPIReady = () => res(true);
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    s.onerror = () => res(false);
+    document.head.append(s);
+    setTimeout(() => res(!!(window.YT && window.YT.Player)), 8000);
+  });
+  return ytLoader;
+}
+
+class YouTubePlayer extends BasePlayer {
+  async mount(box) {
+    const ok = await loadYT();
+    if (this.destroyed) return;
+    if (!ok) return this.fail('yt_api');
+    const holder = h('div'); box.append(holder);
+    this.p = new YT.Player(holder, {
+      videoId: this.video.id, width: '100%', height: '100%',
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, modestbranding: 1, iv_load_policy: 3 },
+      events: {
+        onReady: e => { try { e.target.playVideo(); } catch {} },
+        onStateChange: e => {
+          const st = e.data;
+          this.playing = st === 1;
+          if (st === 1) { this.last = performance.now(); this.onNeedTap(false); }
+          if (st === 0) { try { this.p.seekTo(0); this.p.playVideo(); } catch {} } // lặp lại để người xem xem đủ thời gian
+        },
+        onError: e => this.fail('yt_' + e.data),
+      },
+    });
+    this._tapTimer = setTimeout(() => { if (!this.playing && !this.failed) this.onNeedTap(true); }, 3500);
+  }
+  tap() { try { this.p.playVideo(); } catch {} }
+  muted() { try { return this.p.isMuted(); } catch { return null; } }
+  toggleMute() { try { this.p.isMuted() ? this.p.unMute() : this.p.mute(); } catch {} }
+  destroy() {
+    this.destroyed = true; super.destroy(); clearTimeout(this._tapTimer);
+    try { this.p && this.p.destroy(); } catch {}
+  }
+}
+
+/* TikTok: dùng trình phát nhúng chính thức (https://www.tiktok.com/player/v1/<id>), nhận trạng thái qua postMessage */
+class TikTokPlayer extends BasePlayer {
+  mount(box) {
+    const q = 'autoplay=1&loop=1&controls=0&progress_bar=0&play_button=0&volume_control=0&fullscreen_button=0' +
+      '&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0';
+    this.f = h('iframe', { src: `https://www.tiktok.com/player/v1/${this.video.id}?${q}`,
+      allow: 'autoplay; encrypted-media; fullscreen', referrerpolicy: 'strict-origin-when-cross-origin' });
+    this._isMuted = false;
+    this._msg = e => {
+      if (!this.f || e.source !== this.f.contentWindow) return;
+      let d = e.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch { return; } }
+      if (!d || !d['x-tiktok-player']) return;
+      if (d.type === 'onPlayerReady') this.send('play');
+      if (d.type === 'onStateChange') {
+        this.playing = d.value === 1;
+        if (d.value === 1) { this.last = performance.now(); this.onNeedTap(false); }
+        if (d.value === 0) { this.send('seekTo', 0); this.send('play'); } // lặp lại cho đủ thời gian xem
+      }
+      if (d.type === 'onMute') this._isMuted = !!d.value;
+      if (d.type === 'onPlayerError') {
+        const code = d.value && d.value.errorCode;
+        if (code === 3002) this.onNeedTap(true); // trình duyệt chặn tự phát
+        else { console.warn('TikTok embed lỗi', d.value); this.fail('tt_' + (code || 'err')); }
+      }
+    };
+    window.addEventListener('message', this._msg);
+    box.append(this.f);
+    this._tapTimer = setTimeout(() => { if (!this.playing && !this.failed) this.onNeedTap(true); }, 4000);
+  }
+  send(type, value) { try { this.f.contentWindow.postMessage(value === undefined ? { type, 'x-tiktok-player': true } : { type, value, 'x-tiktok-player': true }, '*'); } catch {} }
+  tap() { this.send('play'); }
+  muted() { return this._isMuted; }
+  toggleMute() { this.send(this._isMuted ? 'unMute' : 'mute'); this._isMuted = !this._isMuted; }
+  destroy() { super.destroy(); clearTimeout(this._tapTimer); window.removeEventListener('message', this._msg); this.f && this.f.remove(); }
+}
+
+/* File video trên máy (mp4/webm đặt trong thư mục swipe-web, ví dụ videos/abc.mp4) */
+class FilePlayer extends BasePlayer {
+  mount(box) {
+    this.el = h('video', { src: this.video.id, autoplay: true, loop: true, playsinline: true, class: 'demo-video', style: { objectFit: 'cover', background: '#000' } });
+    this.el.addEventListener('playing', () => { this.playing = true; this.last = performance.now(); this.onNeedTap(false); });
+    this.el.addEventListener('pause', () => { this.playing = false; });
+    this.el.addEventListener('waiting', () => { this.playing = false; });
+    this.el.addEventListener('error', () => this.fail('file'));
+    box.append(this.el);
+    this.el.play().catch(() => { this.el.muted = true; this.el.play().catch(() => this.onNeedTap(true)); }); // trình duyệt chặn tự phát có tiếng thì phát không tiếng
+  }
+  tap() { this.el.play().catch(() => {}); }
+  muted() { return this.el ? this.el.muted : null; }
+  toggleMute() { if (this.el) this.el.muted = !this.el.muted; }
+  destroy() { super.destroy(); if (this.el) { this.el.pause(); this.el.remove(); } }
+}
+
+// Nhận cả link đầy đủ: youtube.com/shorts/<id>, youtu.be/<id>, tiktok.com/@user/video/<id>
+function normVideo(v) {
+  const s = String(v.id || '');
+  let m;
+  if ((m = s.match(/tiktok\.com\/.*\/video\/(\d+)/)) || (v.platform === 'tiktok' && (m = s.match(/(\d{10,})/)))) return { ...v, id: m[1], platform: 'tiktok' };
+  if ((m = s.match(/(?:youtube\.com\/(?:shorts\/|watch\?v=)|youtu\.be\/)([\w-]{11})/))) return { ...v, id: m[1], platform: 'youtube' };
+  if (/\.(mp4|webm|mov)(\?|$)/i.test(s)) return { ...v, platform: 'file' };
+  return v;
+}
+
+const makePlayer = v => (v.platform === 'youtube' ? new YouTubePlayer(v) : v.platform === 'tiktok' ? new TikTokPlayer(v) : v.platform === 'file' ? new FilePlayer(v) : new DemoPlayer(v));
+
+/* ---------- trạng thái ứng dụng ---------- */
+const S = { cfg: null, videos: [], cards: [], store: null, me: null, inv: {}, session: null, admin: false, tiers: {} };
+const root = () => $('#app');
+
+async function boot() {
+  const qs = new URLSearchParams(location.search);
+  S.admin = qs.get('admin') === '1';
+  try {
+    const [cfg, videos, cards] = await Promise.all(['config.json', 'videos.json', 'cards.json'].map(f => fetch(f).then(r => {
+      if (!r.ok) throw new Error(f + ' ' + r.status); return r.json();
+    })));
+    S.cfg = cfg; S.videos = videos.map(normVideo); S.cards = cards;
+  } catch (e) {
+    render(h('div', { class: 'card' }, h('h1', null, 'Không tải được dữ liệu'),
+      h('p', { class: 'muted' }, String(e.message)), h('p', { class: 'muted' }, 'Cần chạy bằng một máy chủ web (xem README), không mở trực tiếp file.')));
+    return;
+  }
+  if (S.admin && qs.get('min')) S.cfg.min_watch_seconds = Number(qs.get('min'));
+  S.cfg.tiers.forEach(t => { S.tiers[t.key] = t; });
+  const b = S.cfg.backend || {};
+  // trang demo luôn lưu cục bộ, không bao giờ gửi lên máy chủ
+  S.store = !window.DEMO && b.type === 'supabase' && b.supabase_url && b.supabase_anon_key ? supabaseStore(b) : localStore();
+  if (window.DEMO) { S.cfg.min_watch_seconds = 3; S.cfg.session_size = 3; S.cfg.gold_per_session = 0; }
+  S.me = LS.get('swipe:me', null);
+  S.inv = LS.get('swipe:inv', {});
+  S.store.flush();
+  document.addEventListener('keydown', onKey);
+  if (S.admin) renderAdmin();
+  screenIntro();
+}
+
+/* ---------- trang demo (demo.html): thử nhanh từng phần, dữ liệu tách riêng ---------- */
+function screenDemo() {
+  if (!S.me) { S.me = { id: 'demo-' + uuid().slice(0, 8), code: 'DEMODEMO' }; LS.set('swipe:me', S.me); }
+  const packs = LS.get('swipe:packs', 0), owned = Object.keys(S.inv).length;
+  const firstLeft = isFirstPack();
+  const cs = tier => { const cd = S.cards.find(c => c.tier === tier); if (cd) cutscene(cd); else toast(`Chưa có ảnh ${tier} trong cards.json.`); };
+  const openPack = (first) => {
+    if (first) { S.inv = {}; LS.set('swipe:inv', {}); LS.set('swipe:firstPackDone', false); }
+    LS.set('swipe:packs', LS.get('swipe:packs', 0) + 1); screenPack();
+  };
+  const item = (title, desc, onclick, cls = 'ghost') => h('div', { class: 'demo-item' },
+    h('button', { class: 'btn ' + cls, onclick }, title), h('p', { class: 'muted' }, desc));
+  render(
+    h('h1', null, 'Trang demo'),
+    h('p', { class: 'muted' }, `Dùng để thử giao diện. Dữ liệu ở đây lưu riêng trên máy này, không lẫn vào dữ liệu khảo sát. Đang có ${owned} thẻ, ${packs} pack chưa mở.`),
+    item('Chơi thử 3 video', `Mỗi video chỉ cần xem ${S.cfg.min_watch_seconds} giây, xong thì mở pack như thật.`, startSession, ''),
+    item('Mở pack ngay', 'Bỏ qua phần chấm, mở luôn một pack 7 thẻ.', () => openPack(false)),
+    item('Mở pack đầu tiên', 'Xóa bộ sưu tập demo rồi mở pack đầu, luôn có thẻ Evil hoặc Legendary.' + (firstLeft ? '' : ''), () => openPack(true)),
+    h('div', { class: 'demo-row' },
+      h('button', { class: 'btn ghost', onclick: () => cs('evil') }, 'Cutscene Evil'),
+      h('button', { class: 'btn ghost', onclick: () => cs('angel') }, 'Cutscene Angel')),
+    item('Xem bộ sưu tập', 'Có bộ lọc tier, bấm Evil và Legendary để xem riêng.', screenCollection),
+    item('Xóa dữ liệu demo', 'Đưa trang demo về như mới.', () => {
+      Object.keys(localStorage).filter(k => k.startsWith('demo:')).forEach(k => localStorage.removeItem(k));
+      S.inv = {}; S.me = null; S.colTiers = null; toast('Đã xóa dữ liệu demo.'); screenDemo();
+    }),
+    h('p', { class: 'muted', style: { marginTop: '18px' } }, h('a', { href: 'index.html', class: 'link' }, 'Mở trang khảo sát thật')));
+}
+
+/* ---------- màn hình: giới thiệu ---------- */
+function fmtDur(ms) {
+  const t = Math.round(ms / 1000), m = Math.floor(t / 60);
+  return m > 0 ? `${m} phút ${String(t % 60).padStart(2, '0')} giây` : `${t} giây`;
+}
+const estMinutes = () => Math.max(1, Math.ceil(S.cfg.session_size * (S.cfg.min_watch_seconds + (S.cfg.overhead_seconds || 5)) / 60));
+const fmtSec = ms => Math.round(ms / 1000) + ' giây';
+const tpl = t => t.replace(/\{n\}/g, S.cfg.session_size).replace(/\{sec\}/g, S.cfg.min_watch_seconds);
+
+function screenIntro() {
+  if (window.DEMO) return screenDemo();
+  const c = S.cfg;
+  const unopened = LS.get('swipe:packs', 0);
+  const agree = h('input', { type: 'checkbox', id: 'agree' });
+  const start = h('button', { class: 'btn', disabled: true, onclick: onStart }, `Bắt đầu xem ${c.session_size} video`);
+  agree.addEventListener('change', () => { start.disabled = !agree.checked; });
+  const codeIn = h('input', { type: 'text', placeholder: 'XXXX-XXXX', maxlength: 9 });
+  const timeEl = h('p', { class: 'timeinfo' }, `Ước tính khoảng ${estMinutes()} phút.`);
+  S.store.videoStats(c.study_id).then(st => {
+    if (st && st.n >= 5) timeEl.textContent = `Chấm 1 video trung bình ${fmtSec(st.avg_ms)} (từ ${st.n} lượt chấm). ${c.session_size} video ≈ ${Math.max(1, Math.round(st.avg_ms * c.session_size / 60000))} phút.`;
+  });
+
+  async function onStart() {
+    if (!S.me) {
+      const code = makeCode();
+      S.me = { id: uuid(), code };
+      LS.set('swipe:me', S.me);
+      await S.store.registerParticipant({ id: S.me.id, code_hash: await sha256(code), study_id: c.study_id, device: deviceInfo() });
+    }
+    startSession();
+  }
+  async function onRestore() {
+    const code = normCode(codeIn.value);
+    if (code.length !== 8) return toast('Mã gồm 8 ký tự.');
+    if (S.store.name === 'local') return toast('Khôi phục bằng mã chỉ dùng được khi nối với máy chủ.');
+    const r = await S.store.restore(await sha256(code));
+    if (!r || !r.participant_id) return toast('Không tìm thấy mã này.');
+    S.me = { id: r.participant_id, code };
+    S.inv = {}; (r.cards || []).forEach(id => { S.inv[id] = (S.inv[id] || 0) + 1; });
+    LS.set('swipe:me', S.me); LS.set('swipe:inv', S.inv);
+    toast('Đã khôi phục bộ sưu tập.'); screenCollection();
+  }
+
+  render(
+    h('h1', null, c.title),
+    h('div', { class: 'card' },
+      c.consent_is_draft ? h('p', null, h('span', { class: 'draft' }, 'Bản nháp, cần thầy/cô duyệt trước khi dùng thật')) : null,
+      h('ul', null, c.consent.map(t => h('li', null, tpl(t)))),
+      timeEl,
+      h('div', { class: 'howto' },
+        h('div', null, h('b', { style: { color: 'var(--bad)' } }, '←'), h('span', null, c.swipe.left.label)),
+        h('div', null, h('b', { style: { color: 'var(--warn)' } }, '↑'), h('span', null, c.swipe.up.label)),
+        h('div', null, h('b', { style: { color: 'var(--good)' } }, '→'), h('span', null, c.swipe.right.label))),
+      h('p', { class: 'muted', style: { textAlign: 'center' } }, `Xem đủ ${c.min_watch_seconds} giây thì nút sáng lên. Quẹt ngón tay hoặc bấm nút đều được.`),
+      h('label', { class: 'check' }, agree, h('span', null, 'Tôi từ 18 tuổi trở lên và đồng ý tham gia.')),
+      start),
+    unopened ? h('button', { class: 'btn ghost', onclick: screenPack }, `Bạn có ${unopened} pack chưa mở`) : null,
+    Object.keys(S.inv).length ? h('button', { class: 'btn ghost', style: { marginTop: '8px' }, onclick: screenCollection }, 'Xem bộ sưu tập') : null,
+    h('details', { style: { marginTop: '14px' } }, h('summary', null, 'Đã có mã khôi phục?'),
+      h('div', { class: 'row', style: { marginTop: '8px' } }, codeIn, h('button', { class: 'btn small', onclick: onRestore }, 'Khôi phục'))));
+}
+
+/* ---------- chọn video cho một phiên ---------- */
+function buildQueue(counts) {
+  const c = S.cfg;
+  const seen = new Set(LS.get('swipe:seen', []));
+  const gold = shuffle(S.videos.filter(v => v.gold)).slice(0, c.gold_per_session);
+  // cân bằng: video chưa xem trước, rồi đến video có ít lượt đánh giá nhất; bốc ngẫu nhiên khi bằng nhau
+  const normal = S.videos.filter(v => !v.gold)
+    .map(v => ({ v, k: (seen.has(v.id) ? 100000 : 0) + (counts[v.id] || 0) + Math.random() * 0.99 }))
+    .sort((a, b) => a.k - b.k).map(x => x.v);
+  const need = c.session_size - gold.length;
+  return { queue: shuffle([...gold, ...normal.slice(0, need)]), spares: normal.slice(need, need + (c.spare_videos || 0)) };
+}
+
+async function startSession() {
+  const counts = await S.store.videoCounts(S.cfg.study_id, S.cfg.swipe.id);
+  const { queue, spares } = buildQueue(counts);
+  const forced = new URLSearchParams(location.search).get('video');
+  if (forced) {
+    const fv = normVideo({ id: forced, duration_s: null, gold: false, expected: null, channel_id: null });
+    if (['tiktok', 'youtube', 'file'].includes(fv.platform)) { queue.unshift(fv); queue.length = Math.min(queue.length, S.cfg.session_size); }
+  }
+  S.session = { id: uuid(), queue, spares, pos: 0, answered: 0, startedAt: Date.now(), watchedTotal: 0, times: [] };
+  screenPlay();
+}
+
+/* ---------- màn hình: chơi ---------- */
+let cur = null; // trạng thái của video đang xem
+function screenPlay() {
+  const s = S.session, c = S.cfg;
+  if (s.answered === 0 && s.pos >= s.queue.length) { toast('Chưa có video nào để đánh giá.'); return screenIntro(); }
+  if (s.answered >= c.session_size || s.pos >= s.queue.length) return screenEnd();
+  const v = s.queue[s.pos];
+  const needMs = Math.min(c.min_watch_seconds, v.duration_s || c.min_watch_seconds) * 1000;
+
+  const stage = h('div', { class: 'stage' });
+  const lockTxt = h('span', null, '');
+  const lock = h('div', { class: 'lock' }, lockTxt);
+  const bar = h('i'); const lockbar = h('div', { class: 'lockbar' }, bar);
+  const shield = h('div', { class: 'shield' });
+  stage.append(shield, lock, lockbar);
+
+  const player = makePlayer(v);
+  cur = { v, player, needMs, shownAt: performance.now(), unlockedAt: null, fu: {}, busy: false, timer: null };
+  player.onFail = reason => onVideoFail(reason);
+  if (!(player instanceof DemoPlayer)) {
+    const tap = h('button', { class: 'tapplay', onclick: () => { player.tap(); tap.remove(); } }, '▶ Chạm để phát');
+    player.onNeedTap = need => { if (need && !tap.isConnected) stage.append(tap); if (!need) tap.remove(); };
+    stage.append(h('button', { class: 'mute', onclick: e => { player.toggleMute(); e.target.textContent = player.muted() ? '🔇' : '🔊'; } }, '🔊'));
+  }
+  player.mount(stage);
+
+  const q = c.swipe;
+  const subEl = h('div', { class: 'sub' }, 'Quẹt hoặc bấm một nút bên dưới');
+  const pad = h('div', { class: 'pad', id: 'pad' }, h('div', { class: 'qtext' }, q.text), subEl);
+  attachSwipe(pad);
+
+  const mk = (cls, dir, label) => h('button', { class: 'act ' + cls, disabled: true, 'data-dir': dir, onclick: () => decide(dir) }, label);
+  const actions = h('div', { class: 'actions' }, mk('l', 'left', '← ' + q.left.label), mk('u', 'up', '↑ ' + q.up.label), mk('r', 'right', q.right.label + ' →'));
+
+  const chips = h('div', { class: 'chips' }, (c.followups || []).map(f => {
+    const btns = f.options.map(o => {
+      const b = h('button', { class: 'chip', onclick: () => {
+        cur.fu[f.id] = cur.fu[f.id] === o.value ? undefined : o.value;
+        btns.forEach(x => x.el.classList.toggle('on', cur.fu[f.id] === x.val));
+      } }, o.label);
+      return { el: b, val: o.value };
+    });
+    return h('div', { class: 'chiprow' }, h('span', { class: 'q' }, f.text), btns.map(x => x.el));
+  }));
+  const optional = (c.followups || []).length ? h('div', { class: 'optional' }, h('div', { class: 'muted otitle' }, 'Tùy chọn, có thể bỏ qua'), chips) : null;
+
+  render(
+    h('div', { class: 'topbar' },
+      h('div', { class: 'count' }, `${s.answered + 1}/${c.session_size}`),
+      h('div', { class: 'progress' }, h('i', { style: { width: (s.answered / c.session_size * 100) + '%' } }))),
+    stage, pad, actions, optional);
+
+  cur.timer = setInterval(() => {
+    const w = player.watchedMs();
+    const left = Math.max(0, needMs - w);
+    bar.style.width = Math.min(100, w / needMs * 100) + '%';
+    actions.style.setProperty('--p', Math.min(1, w / needMs).toFixed(3));
+    if (left > 0) subEl.textContent = `Xem thêm ${Math.ceil(left / 1000)} giây để mở nút trả lời`;
+    if (left <= 0) {
+      subEl.textContent = 'Quẹt hoặc bấm một nút bên dưới';
+      if (!cur.unlockedAt) cur.unlockedAt = performance.now();
+      lock.classList.add('ok'); lock.replaceChildren(h('span', null, 'Đã mở nút trả lời'));
+      actions.style.setProperty('--p', 1);
+      root().querySelectorAll('.act').forEach(b => { b.disabled = false; });
+    } else {
+      lockTxt.textContent = ` Xem thêm ${Math.ceil(left / 1000)} giây`;
+    }
+  }, 150);
+}
+
+function isUnlocked() { return cur && cur.player.watchedMs() >= cur.needMs; }
+
+function attachSwipe(pad) {
+  let x0 = 0, y0 = 0, dragging = false;
+  const T = 90;
+  const dirOf = (dx, dy) => (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > T ? (dx > 0 ? 'right' : 'left') : (dy < -T ? 'up' : null));
+  pad.addEventListener('pointerdown', e => { dragging = true; x0 = e.clientX; y0 = e.clientY; pad.classList.add('drag'); pad.setPointerCapture(e.pointerId); });
+  pad.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - x0, dy = Math.min(0, e.clientY - y0);
+    pad.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 25}deg)`;
+    pad.classList.remove('hint-left', 'hint-right', 'hint-up');
+    const d = dirOf(dx, e.clientY - y0); if (d) pad.classList.add('hint-' + d);
+  });
+  const end = e => {
+    if (!dragging) return; dragging = false;
+    pad.classList.remove('drag', 'hint-left', 'hint-right', 'hint-up');
+    const d = dirOf(e.clientX - x0, e.clientY - y0);
+    pad.style.transform = '';
+    if (d) decide(d);
+  };
+  pad.addEventListener('pointerup', end);
+  pad.addEventListener('pointercancel', () => { dragging = false; pad.classList.remove('drag'); pad.style.transform = ''; });
+}
+
+function onKey(e) {
+  if (!cur || !$('#pad')) return;
+  const m = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up' }[e.key];
+  if (m) { e.preventDefault(); decide(m); }
+}
+
+function baseRow(extra) {
+  const s = S.session, c = S.cfg;
+  return Object.assign({
+    study_id: c.study_id, config_version: c.config_version, session_id: s.id, rater_id: S.me.id,
+    video_id: cur.v.id, platform: cur.v.platform || 'youtube', position: s.answered + 1, is_gold: !!cur.v.gold,
+    created_at: new Date().toISOString(),
+  }, extra);
+}
+
+function decide(dir) {
+  if (!cur || cur.busy) return;
+  const pad = $('#pad');
+  if (!isUnlocked()) {
+    const left = Math.ceil((cur.needMs - cur.player.watchedMs()) / 1000);
+    toast(`Xem thêm ${left} giây nữa rồi mới quẹt được.`);
+    if (pad) { pad.classList.remove('shake'); void pad.offsetWidth; pad.classList.add('shake'); }
+    return;
+  }
+  cur.busy = true;
+  const q = S.cfg.swipe, choice = q[dir];
+  const now = performance.now();
+  const meta = {
+    watched_ms: Math.round(cur.player.watchedMs()), dwell_ms: Math.round(now - cur.shownAt),
+    swipe_ms: cur.unlockedAt ? Math.round(now - cur.unlockedAt) : null,
+    muted: cur.player.muted(), device: deviceInfo(),
+  };
+  const rows = [baseRow({ question_id: q.id, value: choice.value, ...meta })];
+  for (const [fid, val] of Object.entries(cur.fu)) if (val !== undefined) rows.push(baseRow({ question_id: fid, value: val, ...meta }));
+  S.store.addRatings(rows);
+  if (!cur.v.gold) LS.push('swipe:seen', [cur.v.id]);
+  const s = S.session; s.answered++; s.pos++; s.watchedTotal += meta.watched_ms; s.times.push(meta.dwell_ms);
+  if (pad) pad.classList.add('go-' + dir);
+  clearInterval(cur.timer); cur.player.destroy();
+  setTimeout(screenPlay, 200);
+}
+
+function onVideoFail(reason) {
+  if (!cur) return;
+  const s = S.session;
+  S.store.addRatings([baseRow({ question_id: '_status', value: 'embed_error:' + reason, watched_ms: 0, dwell_ms: 0, swipe_ms: null, muted: null, device: deviceInfo() })]);
+  clearInterval(cur.timer); cur.player.destroy();
+  s.queue.splice(s.pos, 1, ...(s.spares.length ? [s.spares.shift()] : []));
+  toast('Video này không phát được, đã chuyển sang video khác.');
+  screenPlay();
+}
+
+/* ---------- màn hình: kết thúc phiên ---------- */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function screenEnd() {
+  cur = null;
+  const s = S.session, c = S.cfg;
+  const ms = Date.now() - s.startedAt;
+  // một dòng tổng kết phiên: dwell_ms = tổng thời gian cả phiên, watched_ms = tổng thời gian video thực sự phát
+  S.store.addRatings([{ study_id: c.study_id, config_version: c.config_version, session_id: s.id, rater_id: S.me.id,
+    video_id: '_session', platform: null, question_id: '_session', value: 'done', position: s.answered, is_gold: false,
+    watched_ms: Math.round(s.watchedTotal), dwell_ms: ms, swipe_ms: null, muted: null, device: deviceInfo(),
+    created_at: new Date().toISOString() }]);
+  LS.set('swipe:packs', LS.get('swipe:packs', 0) + 1);
+  render(
+    h('h1', null, `Bạn đã chấm xong ${s.answered} video`),
+    h('div', { class: 'card' },
+      h('p', null, `Cảm ơn bạn đã đánh giá ${s.answered} video.`),
+      h('p', { class: 'muted' }, 'Bạn nhận được 1 pack thẻ mèo. Phần thưởng không phụ thuộc vào câu trả lời của bạn.')),
+    h('button', { class: 'btn', onclick: screenPack }, 'Mở pack'));
+}
+
+/* ---------- thẻ và pack ---------- */
+function imgUrl(card) { return encodeURI(S.cfg.cards_base + card.tier + '/' + card.file); }
+
+// Rút thẻ: ngẫu nhiên đều, KHÔNG phụ thuộc câu trả lời.
+// Mỗi luật đảm bảo {tiers, min}: nếu chưa đủ thì rút thêm trong các tier đó trước, phần còn lại rút đều.
+function drawCards(k, extra = []) {
+  const rules = [...extra, S.cfg.guarantee].filter(g => g && g.min);
+  const pool = S.cards.slice(), out = [];
+  const take = pred => { const idx = pool.map((c, i) => pred(c) ? i : -1).filter(i => i >= 0); if (!idx.length) return false; out.push(pool.splice(idx[randInt(idx.length)], 1)[0]); return true; };
+  for (const g of rules) {
+    const need = g.min - out.filter(c => g.tiers.includes(c.tier)).length;
+    for (let i = 0; i < need && out.length < k; i++) take(c => g.tiers.includes(c.tier));
+  }
+  while (out.length < k && pool.length) out.push(pool.splice(randInt(pool.length), 1)[0]);
+  // thứ tự lật: thường -> hiếm; thẻ có cutscene (Evil/Angel) luôn để cuối
+  const cs = (S.cfg.cutscene || {}).tiers || [];
+  const key = c => cs.includes(c.tier) ? 100 : S.cfg.tiers.length - S.cfg.tiers.findIndex(x => x.key === c.tier);
+  return out.sort((a, b) => key(a) - key(b));
+}
+
+const isFirstPack = () => !LS.get('swipe:firstPackDone', false) && Object.keys(S.inv).length === 0;
+
+function guaranteeText() {
+  const g = S.cfg.guarantee, k = S.cfg.cards_per_pack;
+  if (!g || !g.min) return `Mỗi pack có ${k} thẻ khác nhau.`;
+  const names = g.tiers.map(t => (S.tiers[t] || {}).label || t).join(' hoặc ');
+  const f = S.cfg.first_pack_guarantee;
+  const first = f && f.min ? ` Pack đầu tiên của mỗi người có thêm ít nhất ${f.min} thẻ ${f.tiers.map(t => (S.tiers[t] || {}).label || t).join(' hoặc ')}.` : '';
+  return `Mỗi pack có ${k} thẻ khác nhau, trong đó ít nhất ${g.min} thẻ ${names}.` + first;
+}
+
+function oddsTable() {
+  const total = S.cards.length, cnt = {};
+  S.cards.forEach(c => { cnt[c.tier] = (cnt[c.tier] || 0) + 1; });
+  return h('details', null, h('summary', null, 'Tỉ lệ rơi'),
+    h('p', { class: 'muted' }, guaranteeText() + ` Các thẻ còn lại rút ngẫu nhiên đều trên ${total} ảnh. Không phụ thuộc câu trả lời của bạn.`),
+    h('table', { class: 'odds' }, S.cfg.tiers.filter(t => cnt[t.key]).map(t =>
+      h('tr', null, h('td', { style: { color: t.color } }, t.label), h('td', null, `${cnt[t.key]} ảnh`), h('td', null, `${(cnt[t.key] / total * 100).toFixed(1)}%`)))));
+}
+
+function cardEl(cd, isNew, extra) {
+  const t = S.tiers[cd.tier] || {};
+  return h('div', { class: `pcard tier-${cd.tier} ${extra || ''}`, style: { '--tc': t.color || '#888' } },
+    isNew ? h('span', { class: 'new' }, 'Mới') : null,
+    h('img', { src: imgUrl(cd), alt: `Thẻ mèo ${cd.id}` }),
+    h('div', { class: 'cap' }, h('b', null, t.label || cd.tier), h('span', null, `#${cd.id}`)),
+    h('div', { class: 'shine' }));
+}
+
+function screenPack() {
+  if (LS.get('swipe:packs', 0) < 1) { toast('Bạn chưa có pack nào.'); return screenIntro(); }
+  let torn = false;
+  const slash = h('i', { class: 'slash' });
+  const zone = h('div', { class: 'tearzone' }, slash);
+  const top = h('div', { class: 'pack-top' }, h('span', null, 'xé ở đây'));
+  const body = h('div', { class: 'pack-body' },
+    h('div', { class: 'pack-logo', 'aria-hidden': 'true' }), h('div', { class: 'pack-title' }, 'Thẻ mèo'), h('div', { class: 'pack-sub' }, `${S.cfg.cards_per_pack} thẻ, có ít nhất 1 thẻ Mythic`));
+  const pk = h('div', { class: 'pack3d' }, top, body, zone);
+  const flash = h('div', { class: 'flash' });
+  render(
+    h('h1', null, 'Pack thẻ mèo'),
+    h('div', { class: 'packstage' }, pk,
+      h('p', { class: 'muted tearhint' }, 'Vuốt ngang qua mép trên của pack để xé'),
+      h('button', { class: 'btn small ghost', onclick: tear }, 'Hoặc chạm để mở'),
+      h('div', { style: { width: '100%', marginTop: '8px' } }, oddsTable())),
+    flash);
+
+  let x0 = null;
+  zone.addEventListener('pointerdown', e => { if (torn) return; x0 = e.clientX - zone.getBoundingClientRect().left; zone.setPointerCapture(e.pointerId); });
+  zone.addEventListener('pointermove', e => {
+    if (x0 == null || torn) return;
+    const r = zone.getBoundingClientRect(), x = e.clientX - r.left;
+    slash.style.left = Math.min(x0, x) + 'px'; slash.style.width = Math.abs(x - x0) + 'px';
+    if (Math.abs(x - x0) > r.width * 0.6) { x0 = null; tear(); }
+  });
+  const reset = () => { x0 = null; slash.style.width = '0'; };
+  zone.addEventListener('pointerup', reset); zone.addEventListener('pointercancel', reset);
+
+  async function tear() {
+    if (torn) return; torn = true;
+    pk.classList.add('torn'); flash.classList.add('go');
+    await sleep(700);
+    reveal();
+  }
+
+  function reveal() {
+    LS.set('swipe:packs', LS.get('swipe:packs', 0) - 1);
+    const first = isFirstPack();
+    const drawn = drawCards(S.cfg.cards_per_pack, first ? [S.cfg.first_pack_guarantee] : []), packId = uuid();
+    LS.set('swipe:firstPackDone', true);
+    const fresh = drawn.map(cd => !S.inv[cd.id]);
+    drawn.forEach(cd => { S.inv[cd.id] = (S.inv[cd.id] || 0) + 1; });
+    LS.set('swipe:inv', S.inv);
+    S.store.addInventory(drawn.map(cd => ({ participant_id: S.me.id, card_id: cd.id, pack_id: packId, study_id: S.cfg.study_id })));
+
+    let i = 0, busy = false;
+    const counter = h('div', { class: 'muted', style: { textAlign: 'center' } });
+    const slot = h('div', { class: 'revealslot' });
+    render(h('h1', null, 'Pack thẻ mèo'), counter, slot, h('p', { class: 'muted', style: { textAlign: 'center' } }, 'Chạm để xem thẻ tiếp'));
+    async function show() {
+      if (i >= drawn.length) return summary();
+      counter.textContent = `${i + 1}/${drawn.length}`;
+      const el = cardEl(drawn[i], fresh[i], 'enter');
+      await Promise.race([$('img', el).decode().catch(() => {}), sleep(1500)]);
+      if (((S.cfg.cutscene || {}).tiers || []).includes(drawn[i].tier)) {
+        busy = true; slot.replaceChildren(); await cutscene(drawn[i]); busy = false;
+      }
+      slot.replaceChildren(el);
+    }
+    slot.addEventListener('click', async () => {
+      const el = $('.pcard', slot);
+      if (!el || busy) return; busy = true;
+      el.classList.add('leave'); await sleep(260);
+      i++; busy = false; show();
+    });
+    show();
+
+    function summary() {
+      const left = LS.get('swipe:packs', 0);
+      render(
+        h('h1', null, 'Bạn nhận được'),
+        h('div', { class: 'hand' }, drawn.map((cd, k) => cardEl(cd, fresh[k], 'mini'))),
+        h('div', { style: { width: '100%', marginTop: '14px' } },
+          left > 0 ? h('button', { class: 'btn', onclick: screenPack }, `Mở pack tiếp (${left})`) : null,
+          h('button', { class: 'btn ghost', style: { marginTop: '8px' }, onclick: screenCollection }, 'Xem bộ sưu tập'),
+          h('button', { class: 'btn ghost', style: { marginTop: '8px' }, onclick: startSession }, `Chơi thêm ${S.cfg.session_size} video`)));
+    }
+  }
+}
+
+/* ---------- cutscene khi rơi thẻ Evil / Angel ----------
+   Dựng theo nhịp video tham khảo (game RNG trên Roblox), tính theo % của cutscene.seconds:
+   0–50%   "quay số": tỉ lệ "1 trên N" tăng dần; mỗi nấc nháy một thẻ mờ của tier tương ứng
+           (Common -> Uncommon -> ... -> Legendary), nền chớp màu tier, hạt bay nhiều dần
+   50–72%  tối hẳn, một chấm sáng có vòng tròn phình ra từng nhịp
+   72–76%  vòng tròn ép lại thành một khe sáng dọc, rồi chớp trắng toàn màn
+   76–100% lộ thẻ: tia sáng, giấy vụn, chữ "Cực hiếm", tên tier gõ từng chữ, tỉ lệ chính xác
+   Nút "Bỏ qua" hiện sau 3 giây. Máy bật giảm chuyển động: chỉ chớp và lộ thẻ (2,5 giây). */
+function cutscene(cd) {
+  const cfg = S.cfg.cutscene || {};
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const total = (reduced ? 2.5 : (cfg.seconds || 14)) * 1000;
+  const T = p => total * p;
+  const t = S.tiers[cd.tier] || { label: cd.tier, color: '#fff' };
+  const N = S.cards.length;
+  const oneInOf = key => N / Math.max(1, S.cards.filter(c => c.tier === key).length);
+  // Tỉ lệ HIỂN THỊ trong cutscene: nếu config có cutscene.display_odds thì "bốc phét" một số ngẫu nhiên trong khoảng đó
+  // (chỉ để vui). Bảng "Tỉ lệ rơi" vẫn hiện tỉ lệ thật.
+  const fake = cfg.display_odds;
+  const exact = fake && fake.max ? Math.floor(fake.min + Math.random() * (fake.max - fake.min)) : oneInOf(cd.tier);
+  const cs = (cfg.tiers || []);
+  // các tier thường, xếp từ dễ đến hiếm, để "quay số" đi qua
+  const ladder = S.cfg.tiers.map(x => x.key).filter(k => !cs.includes(k) && S.cards.some(c => c.tier === k))
+    .map(k => ({ k, n: oneInOf(k) })).sort((x, y) => x.n - y.n);
+  const fmtN = n => n < 10 ? n.toLocaleString('en-US', { maximumFractionDigits: 1 }) : Math.round(n).toLocaleString('en-US'); // 2,998,203,813,756
+  const SUF = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
+  const fmtShort = n => { if (n < 1000) return fmtN(n); const e = Math.min(SUF.length - 1, Math.floor(Math.log10(n) / 3)); return (n / 1000 ** e).toFixed(2).replace(/\.?0+$/, '') + SUF[e]; };
+
+  const odds = h('div', { class: 'cs-odds' });
+  const ghost = h('div', { class: 'cs-ghost' });
+  const tint = h('div', { class: 'cs-tint' });
+  const motes = h('div', { class: 'cs-motes' });
+  const ring = h('div', { class: 'cs-ring' }, h('i'));
+  const confetti = h('div', { class: 'cs-confetti' });
+  const name = h('div', { class: 'cs-name' });
+  const reveal = h('div', { class: 'cs-reveal' },
+    h('div', { class: 'cs-rays' }), confetti,
+    cardEl(cd, false, 'cs-card'),
+    h('div', { class: 'cs-label' }, 'Cực hiếm'), name,
+    h('div', { class: 'cs-exact' }, `1 in ${fmtN(exact)}`));
+  const skip = h('button', { class: 'cs-skip' }, 'Bỏ qua');
+  const el = h('div', { class: `cs cs-${cd.tier}`, style: { '--tc': t.color }, role: 'dialog', 'aria-label': `Bạn rút được thẻ ${t.label}` },
+    h('div', { class: 'cs-veil' }), tint, motes, h('div', { class: 'cs-roll' }, ghost, odds), ring, h('div', { class: 'cs-white' }), reveal, skip);
+  document.body.append(el);
+  const snd = sound(cd.tier, total);
+  const timers = [];
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const addMote = () => motes.append(h('i', { style: { '--x': (Math.random() * 100) + '%', '--d': (Math.random() * -3) + 's', '--s': (3 + Math.random() * 7) + 'px', '--dur': (2.2 + Math.random() * 2) + 's' } }));
+
+  // 1) quay số
+  if (!reduced) {
+    el.classList.add('rolling');
+    // Dãy số: bắt đầu từ 2, mỗi nấc nhân ngẫu nhiên khoảng x2 (x1,6 đến x2,5), dừng ngay trước con số cuối
+    const seq = [2];
+    while (seq[seq.length - 1] * 2.5 < exact) seq.push(Math.floor(seq[seq.length - 1] * (1.6 + Math.random() * 0.9)) + 1);
+    const n = seq.length;
+    // Nhịp nhanh dần: khoảng cách giữa 2 nấc giảm theo cấp số nhân, nấc cuối nhanh gấp ~12 lần nấc đầu
+    const W = T(0.46), r = Math.pow(1 / 12, 1 / Math.max(1, n - 1)), a0 = W * (1 - r) / (1 - Math.pow(r, n));
+    // Màu theo độ hiếm: đi từ tier thường nhất đến Legendary, 12% cuối chuyển sang màu của chính thẻ (Evil/Angel)
+    const tierAt = p => (p > 0.88 ? { k: cd.tier } : ladder[Math.min(ladder.length - 1, Math.floor(p / 0.88 * ladder.length))]);
+    let when = T(0.02);
+    seq.forEach((v, i) => {
+      at(when, () => {
+        const p = Math.log(v) / Math.log(exact);
+        const rung = tierAt(p);
+        const pool = S.cards.filter(c => c.tier === rung.k);
+        const pick = pool[randInt(pool.length)];
+        const rc = (S.tiers[rung.k] || {}).color || '#fff';
+        odds.textContent = `1 in ${fmtN(v)}`; // số đầy đủ, không viết tắt
+        el.style.setProperty('--rc', rc); // màu nền + viền + chữ theo tier của nấc này
+        ghost.replaceChildren(h('img', { src: imgUrl(pick), alt: '' }));
+        ghost.classList.remove('pop'); void ghost.offsetWidth; ghost.classList.add('pop');
+        tint.classList.remove('blink'); void tint.offsetWidth; tint.classList.add('blink');
+        if (i % 2 === 0) addMote();
+        snd.tick(i / n);
+      });
+      when += a0 * Math.pow(r, i);
+    });
+    // 2) tối hẳn + chấm sáng có vòng phình
+    at(T(0.50), () => { el.classList.remove('rolling'); el.classList.add('dark'); snd.rise(T(0.22)); });
+    // 3) khe sáng + chớp trắng
+    at(T(0.72), () => el.classList.add('slit'));
+    at(T(0.75), () => { el.classList.add('white'); snd.hit(); });
+  } else {
+    el.classList.add('white'); snd.hit();
+  }
+  // 4) lộ thẻ
+  const revealAt = reduced ? 150 : T(0.76);
+  at(revealAt, () => {
+    el.classList.add('show');
+    for (let i = 0; i < 36; i++) {
+      const ang = Math.random() * Math.PI * 2, dist = 120 + Math.random() * 260;
+      confetti.append(h('i', { style: { '--tx': Math.cos(ang) * dist + 'px', '--ty': Math.sin(ang) * dist + 'px', '--r': (Math.random() * 720 - 360) + 'deg',
+        '--cc': i % 3 ? t.color : '#fff', '--dl': (Math.random() * 0.15) + 's' } }));
+    }
+    // gõ tên tier từng chữ (độ trễ tính từ lúc lộ thẻ)
+    [...t.label].forEach((ch, i) => at(250 + i * 110, () => { name.textContent += ch; }));
+    at(250 + t.label.length * 110, () => { name.textContent += '!!'; name.classList.add('done'); });
+  });
+  at(Math.min(3000, total * 0.5), () => skip.classList.add('on'));
+
+  return new Promise(res => {
+    const end = () => { timers.forEach(clearTimeout); snd.stop(); el.classList.add('out'); setTimeout(() => { el.remove(); res(); }, 350); };
+    const done = setTimeout(end, total);
+    skip.addEventListener('click', () => { clearTimeout(done); end(); }, { once: true });
+  });
+}
+
+// Âm thanh tổng hợp bằng Web Audio (không cần file nhạc):
+// tick = tiếng "tách" cao dần mỗi nấc quay số; rise = tiếng ù tăng dần lúc tối; hit = tiếng nổ + hợp âm khi chớp trắng.
+function sound(tier, total) {
+  const none = { tick() {}, rise() {}, hit() {}, stop() {} };
+  if (!(S.cfg.cutscene || {}).sound) return none;
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const out = ac.createGain(); out.gain.value = 0.2; out.connect(ac.destination);
+    const evil = tier === 'evil';
+    const tone = (type, f0, f1, t0, dur, vol) => {
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(f0, t0); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g).connect(out); o.start(t0); o.stop(t0 + dur + 0.05);
+    };
+    return {
+      tick(p) { tone('square', 500 + p * 900, 0, ac.currentTime, 0.06, 0.25); },
+      rise(ms) { const d = ms / 1000; tone(evil ? 'sawtooth' : 'triangle', evil ? 40 : 180, evil ? 160 : 900, ac.currentTime, d, 0.5); },
+      hit() {
+        const n = ac.currentTime, len = ac.sampleRate * 0.6, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+        const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.6; src.buffer = buf; src.connect(g).connect(out); src.start(n);
+        (evil ? [55, 82.4, 110, 116.5] : [523.3, 659.3, 784, 1046.5]).forEach(f => tone(evil ? 'square' : 'sine', f, 0, n, total / 1000 * 0.24, 0.3));
+      },
+      stop() { out.gain.setTargetAtTime(0, ac.currentTime, 0.05); setTimeout(() => ac.close(), 400); },
+    };
+  } catch { return none; }
+}
+
+/* ---------- màn hình: bộ sưu tập ---------- */
+function screenCollection() {
+  const cc = S.cfg.collection || {};
+  const byTier = {};
+  S.cards.forEach(c => { (byTier[c.tier] = byTier[c.tier] || []).push(c); });
+  Object.values(byTier).forEach(a => a.sort((x, y) => x.id - y.id));
+  const split = (cc.top_split || []).filter(k => byTier[k]);
+  const showAll = new Set(cc.show_all || []);
+  const owned = S.cards.filter(c => S.inv[c.id]);
+  // bộ lọc tier: rỗng = xem tất cả. Có thể mở sẵn bằng ?tiers=evil,legendary
+  if (!S.colTiers) S.colTiers = new Set((new URLSearchParams(location.search).get('tiers') || '').split(',').filter(k => byTier[k]));
+  const pick = S.colTiers, adminAll = !!(S.admin && S.colAll);
+  const visible = k => !pick.size || pick.has(k);
+  const toggle = k => { if (k === null) pick.clear(); else pick.has(k) ? pick.delete(k) : pick.add(k); screenCollection(); };
+  const filterBar = h('div', { class: 'filters', role: 'group', 'aria-label': 'Lọc theo tier' },
+    h('button', { class: 'chip' + (pick.size ? '' : ' on'), 'aria-pressed': String(!pick.size), onclick: () => toggle(null) }, 'Tất cả'),
+    S.cfg.tiers.filter(t => byTier[t.key]).map(t => h('button', { class: 'chip tchip' + (pick.has(t.key) ? ' on' : ''), style: { '--tc': t.color },
+      'aria-pressed': String(pick.has(t.key)), onclick: () => toggle(t.key) }, t.label)));
+  const adminBox = S.admin ? h('label', { class: 'check small' },
+    h('input', { type: 'checkbox', checked: adminAll, onchange: e => { S.colAll = e.target.checked; screenCollection(); } }),
+    h('span', null, 'Admin: hiện cả thẻ chưa có')) : null;
+
+  const ownedCell = cd => h('div', { class: 'cell' },
+    h('img', { src: imgUrl(cd), alt: `Thẻ ${cd.id}`, loading: 'lazy' }),
+    S.inv[cd.id] > 1 ? h('span', { class: 'x' }, '×' + S.inv[cd.id]) : null);
+  const unknownCell = () => h('div', { class: 'cell unknown' }, '?');
+
+  function section(key) {
+    const t = S.tiers[key] || { label: key, color: '#888' };
+    const all = byTier[key] || [], own = all.filter(c => S.inv[c.id]);
+    const cells = adminAll ? all.map(cd => ownedCell(cd))
+      : showAll.has(key) ? all.map(cd => (S.inv[cd.id] ? ownedCell(cd) : unknownCell())) : own.map(ownedCell);
+    return h('div', { class: 'tier-block', 'data-tier': key, style: { '--tc': t.color } },
+      h('h3', null, h('b', null, t.label), h('span', { class: 'muted' }, `${own.length}/${all.length}`)),
+      cells.length ? h('div', { class: 'grid' }, cells) : h('p', { class: 'muted' }, 'Chưa có thẻ nào.'));
+  }
+
+  const codeBox = S.me ? h('div', { class: 'card' },
+    h('div', { class: 'muted' }, 'Mã khôi phục (lưu lại để mở bộ sưu tập trên máy khác)'),
+    h('div', { class: 'code' }, fmtCode(S.me.code)),
+    h('button', { class: 'btn small ghost', style: { marginTop: '8px' }, onclick: () => { navigator.clipboard && navigator.clipboard.writeText(fmtCode(S.me.code)); toast('Đã chép mã.'); } }, 'Chép mã')) : null;
+  const splitOn = split.length > 1 && split.every(visible); // chỉ chia đôi khi cả 2 tier đều đang được chọn
+  const rest = S.cfg.tiers.map(t => t.key).filter(k => byTier[k] && visible(k) && !(splitOn && split.includes(k)));
+  // giữ thứ tự: tier của hàng chia đôi bị tách lẻ thì đứng đầu
+  rest.sort((a, b) => (split.includes(b) - split.includes(a)));
+  render(
+    h('div', { class: 'row' }, h('h1', null, 'Bộ sưu tập'), h('div', { class: 'spacer' }), h('button', { class: 'btn small ghost', onclick: screenIntro }, 'Quay lại')),
+    h('p', { class: 'muted' }, `Đã có ${owned.length}/${S.cards.length} ảnh khác nhau`),
+    codeBox, filterBar, adminBox,
+    splitOn ? h('div', { class: 'split' }, split.map(section)) : null,
+    ...rest.map(section));
+}
+
+/* ---------- bảng quản trị (chỉ khi ?admin=1) ---------- */
+function toCSV(rows) {
+  if (!rows.length) return '';
+  const cols = [...rows.reduce((s, r) => { Object.keys(r).forEach(k => s.add(k)); return s; }, new Set())];
+  const esc = v => { if (v == null) return ''; const t = typeof v === 'object' ? JSON.stringify(v) : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  return [cols.join(','), ...rows.map(r => cols.map(c => esc(r[c])).join(','))].join('\n');
+}
+function download(name, text) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+function renderAdmin() {
+  const n = () => LS.get('swipe:ratings', []).length;
+  const box = h('div', { class: 'admin closed' },
+    h('button', { class: 'gear', onclick: () => box.classList.toggle('closed') }, '⚙ admin'),
+    h('div', null, 'backend: ' + S.store.name),
+    h('button', { onclick: () => download('ratings.csv', toCSV(LS.get('swipe:ratings', []))) }, 'Tải ratings.csv'),
+    h('button', { onclick: () => download('inventory.csv', toCSV(LS.get('swipe:inventory', []))) }, 'Tải inventory.csv'),
+    h('button', { onclick: () => { toast(`ratings: ${n()} dòng`); } }, 'Đếm dòng'),
+    h('button', { onclick: async () => {
+      const st = await S.store.videoStats(S.cfg.study_id);
+      const w = LS.get('swipe:ratings', []).filter(r => r.question_id === S.cfg.swipe.id && r.watched_ms);
+      const avgW = w.length ? Math.round(w.reduce((a, r) => a + r.watched_ms, 0) / w.length / 1000) : 0;
+      toast(`${st.n} lượt chấm · TB ${st.n ? fmtSec(st.avg_ms) : '-'} / video · TB phát ${avgW}s / video`, 5000);
+    } }, 'Thống kê thời gian'),
+    h('button', { onclick: () => { if (confirm('Xóa toàn bộ dữ liệu trên trình duyệt này?')) { localStorage.clear(); location.reload(); } } }, 'Xóa dữ liệu local'));
+  document.body.append(box);
+}
+
+boot();

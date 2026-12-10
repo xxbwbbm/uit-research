@@ -1,0 +1,150 @@
+{
+  "study_id": "pilot-001",
+  "config_version": "1",
+  "title": "Đánh giá video ngắn cho trẻ em",
+  "min_watch_seconds": 15,
+  "session_size": 15,
+  "gold_per_session": 2,
+  "spare_videos": 3,
+  "cards_per_pack": 7,
+  "guarantee": {
+    "tiers": [
+      "legendary",
+      "mythic"
+    ],
+    "min": 1
+  },
+  "first_pack_guarantee": {
+    "tiers": [
+      "evil",
+      "legendary"
+    ],
+    "min": 1
+  },
+  "cutscene": {
+    "tiers": [
+      "evil",
+      "angel"
+    ],
+    "seconds": 14,
+    "display_odds": {"min": 2000000000000, "max": 2999999999999},
+    "sound": true
+  },
+  "cards_base": "../",
+  "backend": {
+    "type": "local",
+    "supabase_url": "",
+    "supabase_anon_key": ""
+  },
+  "consent_is_draft": true,
+  "consent": [
+    "Đây là nghiên cứu của sinh viên về mức độ phù hợp của video ngắn đối với trẻ em.",
+    "Bạn sẽ xem {n} video, mỗi video tối thiểu {sec} giây, rồi quẹt để đánh giá.",
+    "Chúng tôi chỉ lưu câu trả lời, thời gian xem và loại thiết bị. Không lưu tên, email hay địa chỉ IP.",
+    "Một số video có thể có nội dung gây khó chịu. Bạn có thể dừng bất cứ lúc nào.",
+    "Thẻ mèo là phần thưởng vui: không phụ thuộc vào câu trả lời của bạn, không có giá trị tiền, tỉ lệ rơi được công khai."
+  ],
+  "swipe": {
+    "id": "child_suitable",
+    "text": "Video này có phù hợp để trẻ em xem một mình không?",
+    "left": {
+      "value": "no",
+      "label": "Không phù hợp"
+    },
+    "right": {
+      "value": "yes",
+      "label": "Phù hợp"
+    },
+    "up": {
+      "value": "unsure",
+      "label": "Không chắc"
+    }
+  },
+  "followups": [],
+  "tiers": [
+    {
+      "key": "legendary",
+      "label": "Legendary",
+      "color": "#ffb703"
+    },
+    {
+      "key": "mythic",
+      "label": "Mythic",
+      "color": "#c77dff"
+    },
+    {
+      "key": "angel",
+      "label": "Angel",
+      "color": "#8ee3ff"
+    },
+    {
+      "key": "evil",
+      "label": "Evil",
+      "color": "#ef233c"
+    },
+    {
+      "key": "rare",
+      "label": "Rare",
+      "color": "#4895ef"
+    },
+    {
+      "key": "uncommon",
+      "label": "Uncommon",
+      "color": "#52b788"
+    },
+    {
+      "key": "common",
+      "label": "Common",
+      "color": "#9aa0a6"
+    }
+  ],
+  "overhead_seconds": 5,
+  "collection": {
+    "top_split": [
+      "evil",
+      "angel"
+    ],
+    "show_all": [
+      "evil",
+      "angel"
+    ]
+  },
+  "followups_disabled": [
+    {
+      "id": "ai_generated",
+      "text": "Trông như do AI tạo ra?",
+      "options": [
+        {
+          "value": "yes",
+          "label": "Có"
+        },
+        {
+          "value": "no",
+          "label": "Không"
+        },
+        {
+          "value": "unsure",
+          "label": "Không rõ"
+        }
+      ]
+    },
+    {
+      "id": "educational",
+      "text": "Có giá trị học tập?",
+      "options": [
+        {
+          "value": "yes",
+          "label": "Có"
+        },
+        {
+          "value": "no",
+          "label": "Không"
+        },
+        {
+          "value": "unsure",
+          "label": "Không rõ"
+        }
+      ]
+    }
+  ]
+}
