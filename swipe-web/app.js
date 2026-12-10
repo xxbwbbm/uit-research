@@ -9,7 +9,7 @@
 /* ---------- tiện ích ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
 
-const render = (...nodes) => (root().classList.remove('wide'), root().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)));
+const render = (...nodes) => (root().classList.remove('wide', 'cine'), root().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)));
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -416,8 +416,10 @@ function screenDemo() {
       art(sl.key),
       h('div', { class: 'xshade' }),
       h('div', { class: 'xbody' },
+        h('p', { class: 'xkick' }, `Demo ${i + 1} / ${slides.length}`),
         h('h2', { class: 'xtitle' }, sl.title),
         h('p', { class: 'xdesc' }, sl.desc),
+        h('div', { class: 'xprog' }), h('div', { class: 'xstep' }, h('span', null, 'Sẵn sàng. Dữ liệu demo lưu riêng.'), h('span', null, '100%')),
         h('button', { class: 'xcta', onclick: e => { e.stopPropagation(); sl.run(); } }, sl.cta, h('span', { class: 'xline' }))));
     track.append(el); return el;
   });
@@ -511,23 +513,40 @@ function screenIntro() {
     toast('Đã khôi phục bộ sưu tập.'); screenCollection();
   }
 
-  render(
-    h('h1', null, c.title),
-    h('div', { class: 'card' },
-      c.consent_is_draft ? h('p', null, h('span', { class: 'draft' }, 'Bản nháp, cần thầy/cô duyệt trước khi dùng thật')) : null,
-      h('ul', null, c.consent.map(t => h('li', null, tpl(t)))),
-      timeEl,
-      h('div', { class: 'howto' },
-        h('div', null, h('b', { style: { color: 'var(--bad)' } }, '←'), h('span', null, c.swipe.left.label)),
-        h('div', null, h('b', { style: { color: 'var(--warn)' } }, '↑'), h('span', null, c.swipe.up.label)),
-        h('div', null, h('b', { style: { color: 'var(--good)' } }, '→'), h('span', null, c.swipe.right.label))),
-      h('p', { class: 'muted', style: { textAlign: 'center' } }, `Xem đủ ${c.min_watch_seconds} giây thì nút sáng lên. Quẹt ngón tay hoặc bấm nút đều được.`),
-      h('label', { class: 'check' }, agree, h('span', null, 'Tôi từ 18 tuổi trở lên và đồng ý tham gia.')),
-      start),
-    unopened ? h('button', { class: 'btn ghost', onclick: screenPack }, `Bạn có ${unopened} pack chưa mở`) : null,
-    Object.keys(S.inv).length ? h('button', { class: 'btn ghost', style: { marginTop: '8px' }, onclick: screenCollection }, 'Xem bộ sưu tập') : null,
-    h('details', { style: { marginTop: '14px' } }, h('summary', null, 'Đã có mã khôi phục?'),
-      h('div', { class: 'row', style: { marginTop: '8px' } }, codeIn, h('button', { class: 'btn small', onclick: onRestore }, 'Khôi phục'))));
+  // Màn mở đầu kiểu phim: nền tràn viền, tiêu đề lớn, dòng tiến trình mảnh, nút viền đồng
+  const stepName = h('span', null, 'Đang chuẩn bị video');
+  const stepPct = h('span', null, '0%');
+  const bar = h('i');
+  start.className = 'cine-begin';
+  start.textContent = 'Bắt đầu';
+  const ready = () => { bar.style.width = '100%'; stepPct.textContent = '100%'; stepName.textContent = `Sẵn sàng. ${timeEl.textContent.replace(/\.$/, '')}. Nên bật tiếng.`; };
+  setTimeout(() => { bar.style.width = '62%'; stepPct.textContent = '62%'; }, 60);
+  setTimeout(ready, 700);
+  S.store.videoStats(c.study_id).then(() => setTimeout(ready, 760));
+  const month = new Date().toLocaleDateString('vi-VN', { month: 'long', year: 'numeric' });
+  const wall = h('div', { class: 'cine-wall', 'aria-hidden': 'true' }, Array.from({ length: 28 }, (_, i) => h('i', { style: { '--h': (i * 47) % 360, '--l': 18 + (i * 13) % 22 } })));
+  const extra = [
+    unopened ? h('button', { class: 'cine-link', onclick: screenPack }, `Mở ${unopened} pack chưa mở`) : null,
+    Object.keys(S.inv).length ? h('button', { class: 'cine-link', onclick: screenCollection }, 'Xem bộ sưu tập') : null,
+  ].filter(Boolean);
+  render(h('section', { class: 'cine-wrap' },
+    wall, h('div', { class: 'cine-scrim' }),
+    h('div', { class: 'cine-top' }, `Khảo sát sinh viên UIT, ${month}`),
+    h('div', { class: 'cine-main' },
+      h('h1', { class: 'cine-title' }, c.title),
+      h('p', { class: 'cine-sub' }, `${c.session_size} video ngắn. Xem mỗi video ít nhất ${c.min_watch_seconds} giây rồi quẹt để chấm: phải là phù hợp, trái là không phù hợp, lên là không chắc.`),
+      h('details', { class: 'cine-consent', open: true },
+        h('summary', null, c.consent_is_draft ? 'Thông tin tham gia (bản nháp, chờ duyệt)' : 'Thông tin tham gia'),
+        h('ul', null, c.consent.map(t => h('li', null, tpl(t))))),
+      h('div', { class: 'cine-prog' }, bar),
+      h('div', { class: 'cine-step' }, stepName, stepPct),
+      h('label', { class: 'cine-check' }, agree, h('span', null, 'Tôi từ 18 tuổi trở lên và đồng ý tham gia.')),
+      start,
+      h('p', { class: 'cine-note' }, 'Quẹt ngón tay, bấm nút hoặc dùng phím mũi tên đều được.'),
+      extra.length ? h('div', { class: 'cine-links' }, extra) : null,
+      h('details', { class: 'cine-restore' }, h('summary', null, 'Đã có mã khôi phục?'),
+        h('div', { class: 'row', style: { marginTop: '8px' } }, codeIn, h('button', { class: 'btn small', onclick: onRestore }, 'Khôi phục'))))));
+  root().classList.add('cine');
 }
 
 /* ---------- chọn video cho một phiên ---------- */
