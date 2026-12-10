@@ -94,3 +94,8 @@ Cột `id` trong `videos.json` (hoặc tham số `?video=` trên URL) nhận:
 Gặp lỗi 2005, web thử tải lại 1 lần sau 3 giây; vẫn lỗi thì ghi `_status = embed_error:tt_2005` và chuyển sang video dự phòng.
 
 Thử nhúng một video bất kỳ: mở `?debug=1`, bấm ⚙ debug → "Thử video".
+
+## Link cho người chấm và trang nội bộ
+
+- Người chấm chỉ cần link gốc `https://xxbwbbm.github.io/uit-research/`: trang gốc tự chuyển thẳng vào web khảo sát.
+- Mọi thứ nội bộ nằm sau mã debug: bảng ⚙ debug (`?debug=1`), "Thử video", và **trang demo** `demo.html` (chơi thử 3 video, mở pack, xem cutscene Evil/Angel, bộ sưu tập). Mở `demo.html` khi chưa nhập mã thì bị chuyển về trang khảo sát.
