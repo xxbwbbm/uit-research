@@ -9,7 +9,7 @@
 /* ---------- tiện ích ---------- */
 const $ = (sel, root = document) => root.querySelector(sel);
 
-const render = (...nodes) => root().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false));
+const render = (...nodes) => (root().classList.remove('wide'), root().replaceChildren(...nodes.flat(Infinity).filter(n => n != null && n !== false)));
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -384,23 +384,80 @@ function screenDemo() {
     if (first) { S.inv = {}; LS.set('swipe:inv', {}); LS.set('swipe:firstPackDone', false); }
     LS.set('swipe:packs', LS.get('swipe:packs', 0) + 1); screenPack();
   };
-  const item = (title, desc, onclick, cls = 'ghost') => h('div', { class: 'demo-item' },
-    h('button', { class: 'btn ' + cls, onclick }, title), h('p', { class: 'muted' }, desc));
+  const clearDemo = () => {
+    Object.keys(localStorage).filter(k => k.startsWith('demo:')).forEach(k => localStorage.removeItem(k));
+    S.inv = {}; S.me = null; S.colTiers = null; toast('Đã xóa dữ liệu demo.'); screenDemo();
+  };
+  // Mỗi mục là một "slide" trong băng chuyền kiểu Explore
+  const slides = [
+    { key: 'play', title: 'Chơi thử ba video', desc: `Đi trọn một phiên như người chấm thật, mỗi video chỉ cần xem ${S.cfg.min_watch_seconds} giây. Xong thì mở pack.`, cta: 'Bắt đầu', run: startSession },
+    { key: 'pack', title: 'Mở một pack', desc: 'Bỏ qua phần chấm, xé luôn một pack bảy thẻ. Luôn có ít nhất một thẻ Mythic trở lên.', cta: 'Xé pack', run: () => openPack(false) },
+    { key: 'first', title: 'Pack đầu tiên', desc: 'Xóa bộ sưu tập demo rồi mở lại pack đầu, pack này luôn có thẻ Evil hoặc Legendary.', cta: 'Mở lại từ đầu', run: () => openPack(true) },
+    { key: 'evil', title: 'Cutscene Evil', desc: 'Màn rút thẻ hiếm phía bóng tối: số tỉ lệ chạy dồn rồi nổ ra thẻ.', cta: 'Xem cutscene', run: () => cs('evil') },
+    { key: 'angel', title: 'Cutscene Angel', desc: 'Phiên bản ánh sáng của màn rút thẻ hiếm, cùng nhịp với Evil.', cta: 'Xem cutscene', run: () => cs('angel') },
+    { key: 'collection', title: 'Bộ sưu tập', desc: `Đang có ${owned} thẻ, ${packs} pack chưa mở. Lọc theo hạng, xem riêng Evil và Legendary.`, cta: 'Mở bộ sưu tập', run: screenCollection },
+    { key: 'tester', title: 'Thử một video', desc: 'Dán link YouTube, TikTok hoặc mp4 để xem có phát được không, kèm nhật ký trạng thái.', cta: 'Mở trình thử', run: openVideoTester },
+  ];
+  const tierColor = k => (S.tiers[k] && S.tiers[k].color) || '#9aa0a6';
+  const art = key => {
+    if (key === 'play') return h('div', { class: 'xa xa-play' }, h('img', { src: 'assets/demo-frame.svg', alt: '' }));
+    if (key === 'pack' || key === 'first') return h('div', { class: 'xa xa-pack' }, h('div', { class: 'xa-env' }, h('i'), h('b', null, key === 'first' ? 'Pack đầu' : 'Thẻ mèo')));
+    if (key === 'evil' || key === 'angel') return h('div', { class: 'xa xa-cs', style: { '--rc': tierColor(key) } }, h('div', { class: 'xa-card' }), h('div', { class: 'xa-odds' }, '1 in 2,481,907,316,552'));
+    if (key === 'collection') return h('div', { class: 'xa xa-grid' }, Array.from({ length: 48 }, (_, i) => {
+      const order = ['common', 'common', 'common', 'uncommon', 'uncommon', 'rare', 'mythic', 'legendary', 'angel', 'evil'];
+      return h('i', { style: { background: tierColor(order[(i * 7) % order.length]), opacity: i % 5 === 0 ? .25 : 1 } });
+    }));
+    return h('div', { class: 'xa xa-tester' }, h('div', { class: 'xa-log' }, ['Tải youtube: HJF247AsWpY', 'Đang phát', 'đã xem 15.4 s'].map(t => h('div', null, t))));
+  };
+  let idx = Math.min(Number(LS.get('swipe:demoIdx', 0)) || 0, slides.length - 1);
+  const track = h('div', { class: 'xtrack' });
+  const cards = slides.map((sl, i) => {
+    const el = h('article', { class: 'xcard xc-' + sl.key, onclick: () => { if (i !== idx) go(i); } },
+      art(sl.key),
+      h('div', { class: 'xshade' }),
+      h('div', { class: 'xbody' },
+        h('h2', { class: 'xtitle' }, sl.title),
+        h('p', { class: 'xdesc' }, sl.desc),
+        h('button', { class: 'xcta', onclick: e => { e.stopPropagation(); sl.run(); } }, sl.cta, h('span', { class: 'xline' }))));
+    track.append(el); return el;
+  });
+  const names = h('div', { class: 'xnames' }, slides.map((sl, i) => h('button', { class: 'xname', onclick: () => go(i) }, sl.title)));
+  const go = i => {
+    idx = (i + slides.length) % slides.length; LS.set('swipe:demoIdx', idx);
+    cards.forEach((el, j) => {
+      let d = j - idx; if (d > slides.length / 2) d -= slides.length; if (d < -slides.length / 2) d += slides.length;
+      el.style.setProperty('--d', d); el.style.setProperty('--a', Math.min(1, Math.abs(d))); el.style.setProperty('--z', 10 - Math.abs(d)); el.classList.toggle('on', d === 0); el.classList.toggle('far', Math.abs(d) > 1);
+      el.setAttribute('aria-hidden', d === 0 ? 'false' : 'true');
+    });
+    [...names.children].forEach((b, j) => { const d = (j - idx + slides.length) % slides.length; b.classList.toggle('on', d === 0); b.style.setProperty('--n', Math.min(d, 3)); });
+  };
+  const onKeyX = e => {
+    if (!document.body.contains(track)) return document.removeEventListener('keydown', onKeyX);
+    if (document.querySelector('.dbg-lock')) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); go(idx - 1); }
+    if (e.key === 'Enter') { e.preventDefault(); slides[idx].run(); }
+  };
+  document.addEventListener('keydown', onKeyX);
+  let sx = null; // vuốt ngang để chuyển
+  track.addEventListener('pointerdown', e => { sx = e.clientX; });
+  track.addEventListener('pointerup', e => { if (sx != null && Math.abs(e.clientX - sx) > 50) go(idx + (e.clientX < sx ? 1 : -1)); sx = null; });
+  const today = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' });
   render(
-    h('h1', null, 'Trang demo'),
-    h('p', { class: 'muted' }, `Dùng để thử giao diện. Dữ liệu ở đây lưu riêng trên máy này, không lẫn vào dữ liệu khảo sát. Đang có ${owned} thẻ, ${packs} pack chưa mở.`),
-    item('Chơi thử 3 video', `Mỗi video chỉ cần xem ${S.cfg.min_watch_seconds} giây, xong thì mở pack như thật.`, startSession, ''),
-    item('Mở pack ngay', 'Bỏ qua phần chấm, mở luôn một pack 7 thẻ.', () => openPack(false)),
-    item('Mở pack đầu tiên', 'Xóa bộ sưu tập demo rồi mở pack đầu, luôn có thẻ Evil hoặc Legendary.' + (firstLeft ? '' : ''), () => openPack(true)),
-    h('div', { class: 'demo-row' },
-      h('button', { class: 'btn ghost', onclick: () => cs('evil') }, 'Cutscene Evil'),
-      h('button', { class: 'btn ghost', onclick: () => cs('angel') }, 'Cutscene Angel')),
-    item('Xem bộ sưu tập', 'Có bộ lọc tier, bấm Evil và Legendary để xem riêng.', screenCollection),
-    item('Xóa dữ liệu demo', 'Đưa trang demo về như mới.', () => {
-      Object.keys(localStorage).filter(k => k.startsWith('demo:')).forEach(k => localStorage.removeItem(k));
-      S.inv = {}; S.me = null; S.colTiers = null; toast('Đã xóa dữ liệu demo.'); screenDemo();
-    }),
-    h('p', { class: 'muted', style: { marginTop: '18px' } }, h('a', { href: 'index.html', class: 'link' }, 'Mở trang khảo sát thật')));
+    h('header', { class: 'xhead' },
+      h('div', null, h('span', { class: 'xbrand' }, 'Demo'), h('span', { class: 'xdate' }, today)),
+      h('div', { class: 'xhead-r' },
+        h('button', { class: 'xpill ghost', onclick: () => { if (confirm('Xóa toàn bộ dữ liệu demo trên trình duyệt này?')) clearDemo(); } }, 'Xóa dữ liệu demo'),
+        h('a', { class: 'xpill', href: 'index.html?debug=1' }, 'Về trang khảo sát'))),
+    h('div', { class: 'xstage' }, track),
+    h('footer', { class: 'xfoot' },
+      names,
+      h('div', { class: 'xctrl' },
+        h('button', { class: 'xbtn', 'aria-label': 'Trước', onclick: () => go(idx - 1) }, '‹'),
+        h('button', { class: 'xbtn', 'aria-label': 'Sau', onclick: () => go(idx + 1) }, '›'),
+        h('button', { class: 'xopen', onclick: () => slides[idx].run() }, 'Mở'))));
+  root().classList.add('wide');
+  go(idx);
   // demo.html?do=pack|first|evil|angel|play|collection: chạy ngay một mục (dùng cho các nút trong bảng debug)
   const act = new URLSearchParams(location.search).get('do');
   if (act && !S._didDo) {
