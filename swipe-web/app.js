@@ -148,6 +148,16 @@ function supabaseStore(b) {
         const o = {}; rows.forEach(r => { o[r.video_id] = Number(r.n); }); return o;
       } catch { return {}; }
     },
+    async loadVideos(study) { // danh sách video trong bảng videos (không có đáp án, nhãn AI)
+      try { return (await rpc('get_videos', { p_study: study })).map(v => ({ id: v.id, platform: v.platform, duration_s: v.duration_s, channel_id: v.channel_id, gold: !!v.gold, target_votes: v.target_votes })); }
+      catch { return []; }
+    },
+    async loadCards() {
+      try {
+        const r = await fetch(`${base}/rest/v1/cards?select=id,file,tier,image_path&order=id`, { headers: H });
+        return r.ok ? await r.json() : [];
+      } catch { return []; }
+    },
     async restore(hash) { try { return await rpc('restore_participant', { p_code_hash: hash }); } catch { return null; } },
     async videoStats(study) {
       try { const r = await rpc('video_time_stats', { p_study: study, p_question: S.cfg.swipe.id }); return { n: Number(r.n), avg_ms: Number(r.avg_ms) }; }
@@ -349,6 +359,12 @@ async function boot() {
   // chạy trên máy (localhost) thì mặc định lưu cục bộ để không lẫn dữ liệu thử vào database; thêm ?db=1 để thử ghi thật
   const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && qs.get('db') !== '1';
   S.store = !window.DEMO && !isLocal && b.type === 'supabase' && b.supabase_url && b.supabase_anon_key ? supabaseStore(b) : localStore();
+  // Có database thì lấy danh sách video và thẻ từ đó; bảng trống hoặc lỗi mạng thì dùng videos.json / cards.json
+  if (S.store.loadVideos && !window.DEMO) {
+    const [dbVideos, dbCards] = await Promise.all([S.store.loadVideos(S.cfg.study_id), S.store.loadCards()]);
+    if (dbVideos.length) { S.videos = dbVideos.map(normVideo); S.videosFrom = 'database'; }
+    if (dbCards.length) { S.cards = dbCards; S.cardsFrom = 'database'; }
+  }
   if (window.DEMO) { S.cfg.min_watch_seconds = 3; S.cfg.session_size = 3; S.cfg.gold_per_session = 0; }
   S.me = LS.get('swipe:me', null);
   S.inv = LS.get('swipe:inv', {});
@@ -463,7 +479,10 @@ function buildQueue(counts) {
   const seen = new Set(LS.get('swipe:seen', []));
   const gold = shuffle(S.videos.filter(v => v.gold)).slice(0, c.gold_per_session);
   // cân bằng: video chưa xem trước, rồi đến video có ít lượt đánh giá nhất; bốc ngẫu nhiên khi bằng nhau
-  const normal = S.videos.filter(v => !v.gold)
+  const notFull = S.videos.filter(v => !v.gold && !(v.target_votes && (counts[v.id] || 0) >= v.target_votes));
+  const need0 = c.session_size - gold.length;
+  // video đã đủ số lượt (target_votes) chỉ được dùng lại khi không còn đủ video khác
+  const normal = (notFull.length >= need0 ? notFull : S.videos.filter(v => !v.gold))
     .map(v => ({ v, k: (seen.has(v.id) ? 100000 : 0) + (counts[v.id] || 0) + Math.random() * 0.99 }))
     .sort((a, b) => a.k - b.k).map(x => x.v);
   const need = c.session_size - gold.length;
@@ -653,7 +672,12 @@ function screenEnd() {
 }
 
 /* ---------- thẻ và pack ---------- */
-function imgUrl(card) { return encodeURI(S.cfg.cards_base + card.tier + '/' + card.file); }
+function imgUrl(card) {
+  const b = S.cfg.backend || {};
+  if (S.cfg.cards_source === 'storage' && b.supabase_url && card.image_path) // ảnh trong Supabase Storage, bucket "cards"
+    return b.supabase_url.replace(/\/$/, '') + '/storage/v1/object/public/cards/' + card.image_path.split('/').map(encodeURIComponent).join('/');
+  return encodeURI(S.cfg.cards_base + card.tier + '/' + card.file);
+}
 
 // Rút thẻ: ngẫu nhiên đều, KHÔNG phụ thuộc câu trả lời.
 // Mỗi luật đảm bảo {tiers, min}: nếu chưa đủ thì rút thêm trong các tier đó trước, phần còn lại rút đều.
@@ -1045,6 +1069,7 @@ function renderAdmin() {
   const n = () => LS.get('swipe:ratings', []).length;
   const box = h('div', { class: 'admin closed' },
     h('button', { class: 'gear', onclick: () => box.classList.toggle('closed') }, '⚙ debug'),
+    h('div', null, `video: ${S.videosFrom || 'videos.json'} (${S.videos.length}) · thẻ: ${S.cardsFrom || 'cards.json'}`),
     h('div', null, 'backend: ' + S.store.name + ' · ' + (document.querySelector('script[src*="app.js"]') || {}).src?.split('?v=')[1]),
     h('button', { onclick: openVideoTester }, 'Thử video'),
     h('div', { class: 'dbg-head' }, 'Demo (dữ liệu riêng, không lẫn khảo sát)'),

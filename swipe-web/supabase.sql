@@ -105,3 +105,61 @@ grant execute on function video_time_stats(text, text) to anon;
 -- Supabase -> Table Editor -> ratings -> Export CSV, hoặc:
 --   copy (select * from ratings) to stdout with csv header;
 -- Hãy xuất định kỳ: gói Free không có sao lưu tự động và có thể bị tạm dừng khi không hoạt động.
+
+-- =====================================================================
+-- Bảng videos (danh sách video cần chấm) và cards (thẻ mèo)
+-- =====================================================================
+create table if not exists videos (
+  id            text not null,                       -- ID video (YouTube 11 ký tự, TikTok số, hoặc đường dẫn mp4)
+  study_id      text not null,                       -- đợt thu thập, khớp config.json -> study_id
+  platform      text not null check (platform in ('youtube','tiktok','file','demo')),
+  url           text,                                -- link gốc, để tra lại
+  duration_s    int,
+  channel_id    text,                                -- dùng để chia train/test theo kênh
+  stratum       text,                                -- nhóm lấy mẫu
+  is_gold       boolean not null default false,      -- video kiểm tra (đã biết đáp án)
+  expected      text check (expected in ('yes','no','unsure')),
+  target_votes  int not null default 5,              -- số lượt cần cho video này
+  active        boolean not null default true,       -- tắt video mà không mất lịch sử
+  source_account text,                               -- tài khoản cào: 18+ / 13 tuổi (chỉ để thống kê)
+  seed_topic    text,
+  rank_in_feed  int,
+  crawl_date    date,
+  ai_label      text check (ai_label in ('ai','not_ai','unknown')),  -- nhãn AI thật do nhóm gán
+  ai_evidence   text,
+  note          text,
+  created_at    timestamptz not null default now(),
+  primary key (study_id, id)
+);
+create index if not exists videos_active on videos (study_id, active);
+
+create table if not exists cards (
+  id          int primary key,
+  file        text not null,
+  tier        text not null check (tier in ('common','uncommon','rare','mythic','legendary','angel','evil')),
+  image_path  text,                                  -- đường dẫn trong Storage bucket "cards", vd "angel/cat (1).jpg"
+  active      boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+
+alter table videos enable row level security;
+alter table cards  enable row level security;
+revoke all on videos, cards from anon, authenticated;
+
+grant select on cards to anon;
+drop policy if exists anon_read_cards on cards;
+create policy anon_read_cards on cards for select to anon using (active);
+
+-- Web chỉ đọc video qua hàm này: KHÔNG thấy expected, ai_label, source_account.
+create or replace function get_videos(p_study text)
+returns table (id text, platform text, duration_s int, channel_id text, gold boolean, target_votes int)
+language sql stable security definer set search_path = public as $$
+  select v.id, v.platform, v.duration_s, v.channel_id, v.is_gold, v.target_votes
+  from videos v
+  where v.study_id = p_study and v.active
+$$;
+revoke all on function get_videos(text) from public;
+grant execute on function get_videos(text) to anon;
+
+insert into storage.buckets (id, name, public) values ('cards', 'cards', true) on conflict (id) do nothing;
+-- Nạp danh sách thẻ từ cards.json: python tools/cards_to_sql.py > cards_seed.sql rồi chạy trong SQL Editor.
