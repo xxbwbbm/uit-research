@@ -27,7 +27,10 @@
       "angel"
     ],
     "seconds": 14,
-    "display_odds": {"min": 2000000000000, "max": 2999999999999},
+    "display_odds": {
+      "min": 2000000000000,
+      "max": 2999999999999
+    },
     "sound": true
   },
   "cards_base": "../",
@@ -146,5 +149,9 @@
         }
       ]
     }
-  ]
+  ],
+  "debug": {
+    "pass_sha256": "6ef162680a2350192c1c518b29ca771898cfafc4bc8fb62ea80f54cc8c54541d",
+    "note": "Mã debug lưu dạng băm SHA-256 của '<study_id>:<mã>'. Đổi mã: python tools/set_debug_pass.py"
+  }
 }

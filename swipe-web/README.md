@@ -15,10 +15,11 @@ python -m http.server 8000
 ```
 
 Chế độ quản trị để thử nhanh (rút ngắn thời gian khóa, tải CSV):
-`http://localhost:8000/swipe-web/?admin=1&min=2`
+`http://localhost:8000/swipe-web/?debug=1&min=2`
 
-- `?admin=1` hiện bảng nhỏ ở góc: tải `ratings.csv`, `inventory.csv`, xóa dữ liệu.
-- `&min=2` đổi số giây tối thiểu thành 2 (chỉ có tác dụng khi có `admin=1`).
+- `?debug=1` (hoặc `?admin=1` như cũ) mở chế độ debug, **cần nhập mã debug** lần đầu trên mỗi trình duyệt. Bảng nhỏ ở góc: tải `ratings.csv`, `inventory.csv`, thử phát video bất kỳ (YouTube/TikTok/mp4) kèm nhật ký, phiên nhanh 3 giây, xóa dữ liệu, thoát debug.
+- Đổi mã debug: `python tools/set_debug_pass.py`, rồi commit `config.json`. Mã chỉ lưu dạng băm. Lưu ý: đây là trang tĩnh nên mã chỉ chặn người lạ mở bảng debug, không phải bảo mật thật; dữ liệu thật được bảo vệ bằng RLS của Supabase. Đổi `study_id` thì phải đặt lại mã.
+- `&min=2` đổi số giây tối thiểu thành 2 (chỉ có tác dụng khi đã mở debug).
 
 Bố cục bộ sưu tập (hàng đầu chia đôi Evil | Angel, ô chưa có hiện "?") đặt trong `config.json` -> `collection`.
 
@@ -92,4 +93,4 @@ Cột `id` trong `videos.json` (hoặc tham số `?video=` trên URL) nhận:
 
 Gặp lỗi 2005, web thử tải lại 1 lần sau 3 giây; vẫn lỗi thì ghi `_status = embed_error:tt_2005` và chuyển sang video dự phòng.
 
-Thử nhúng TikTok nhanh: mở `tiktok_test.html`.
+Thử nhúng một video bất kỳ: mở `?debug=1`, bấm ⚙ debug → "Thử video".

@@ -329,7 +329,7 @@ const root = () => $('#app');
 
 async function boot() {
   const qs = new URLSearchParams(location.search);
-  S.admin = qs.get('admin') === '1';
+  const wantDebug = qs.get('debug') === '1' || qs.get('admin') === '1';
   try {
     const [cfg, videos, cards] = await Promise.all(['config.json', 'videos.json', 'cards.json'].map(f => fetch(f).then(r => {
       if (!r.ok) throw new Error(f + ' ' + r.status); return r.json();
@@ -340,6 +340,7 @@ async function boot() {
       h('p', { class: 'muted' }, String(e.message)), h('p', { class: 'muted' }, 'Cần chạy bằng một máy chủ web (xem README), không mở trực tiếp file.')));
     return;
   }
+  S.admin = wantDebug && await unlockDebug();
   if (S.admin && qs.get('min')) S.cfg.min_watch_seconds = Number(qs.get('min'));
   S.cfg.tiers.forEach(t => { S.tiers[t.key] = t; });
   const b = S.cfg.backend || {};
@@ -960,7 +961,64 @@ function screenCollection() {
     ...rest.map(section));
 }
 
-/* ---------- bảng quản trị (chỉ khi ?admin=1) ---------- */
+/* ---------- chế độ debug (?debug=1, cần mã) ----------
+   Đây là trang tĩnh: mã chỉ để người lạ không mở được bảng debug, KHÔNG phải bảo mật thật.
+   Dữ liệu thật được bảo vệ ở Supabase (RLS chỉ cho thêm dòng, không cho đọc). */
+async function sha256hex(t) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+async function unlockDebug() {
+  const want = S.cfg.debug && S.cfg.debug.pass_sha256;
+  if (!want || !(window.crypto && crypto.subtle)) return false;
+  if (LS.get('swipe:debug_ok', '') === want) return true;
+  return new Promise(res => {
+    const inp = h('input', { type: 'password', placeholder: 'Mã debug', autocomplete: 'current-password' });
+    const msg = h('p', { class: 'muted small' }, '');
+    const close = ok => { ov.remove(); res(ok); };
+    const go = async () => {
+      if (await sha256hex(S.cfg.study_id + ':' + inp.value) === want) { LS.set('swipe:debug_ok', want); close(true); }
+      else { msg.textContent = 'Sai mã.'; inp.select(); }
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(false); });
+    const ov = h('div', { class: 'dbg-lock' }, h('div', { class: 'card' },
+      h('h2', null, 'Chế độ debug'), inp, msg,
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: go }, 'Mở'), h('button', { class: 'btn small ghost', onclick: () => close(false) }, 'Bỏ qua'))));
+    document.body.append(ov); inp.focus();
+  });
+}
+// Thử phát một video bất kỳ (YouTube / TikTok / mp4) và xem nhật ký trạng thái
+function openVideoTester() {
+  const logEl = h('div', { class: 'dbg-log' });
+  const log = (t, cls) => logEl.prepend(h('div', { class: cls || '' }, new Date().toLocaleTimeString() + '  ' + t));
+  const stage = h('div', { class: 'stage' });
+  const inp = h('input', { type: 'text', value: 'https://www.tiktok.com/@scout2015/video/6718335390845095173', style: { width: '100%' } });
+  const stat = h('div', { class: 'muted small' }, '');
+  let p = null, poll = null;
+  const onMsg = e => { if (e.origin === 'https://www.tiktok.com') { const d = typeof e.data === 'string' ? e.data : JSON.stringify(e.data); if (!/onCurrentTime/.test(d)) log('TikTok: ' + d.slice(0, 160)); } };
+  window.addEventListener('message', onMsg);
+  const stop = () => { clearInterval(poll); if (p) p.destroy(); p = null; stage.querySelectorAll('.tapplay').forEach(x => x.remove()); };
+  const play = () => {
+    stop();
+    const v = normVideo({ id: inp.value.trim(), duration_s: null });
+    if (!['youtube', 'tiktok', 'file'].includes(v.platform)) return log('Không nhận ra link (cần YouTube, TikTok hoặc file .mp4)', 'bad');
+    log(`Tải ${v.platform}: ${v.id}`);
+    p = makePlayer(v);
+    p.onFail = r => log('LỖI: ' + r, 'bad');
+    p.onNeedTap = need => { if (need && !stage.querySelector('.tapplay')) stage.append(h('button', { class: 'tapplay', onclick: e => { p.tap(); e.target.remove(); } }, '▶ Chạm để phát')); log('Cần chạm để phát: ' + need); };
+    p.onMuteChange = m => log('Tắt tiếng: ' + m);
+    p.mount(stage);
+    let was = null;
+    poll = setInterval(() => { if (!p) return; if (p.playing !== was) { was = p.playing; log(p.playing ? 'Đang phát' : 'Không phát', p.playing ? 'ok' : ''); } stat.textContent = `đã xem ${(p.watchedMs() / 1000).toFixed(1)} s · tắt tiếng: ${p.muted()}`; }, 300);
+  };
+  const ov = h('div', { class: 'dbg-lock' }, h('div', { class: 'card dbg-tester' },
+    h('h2', null, 'Thử video'), inp,
+    h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: play }, 'Phát'), h('button', { class: 'btn small ghost', onclick: () => { stop(); window.removeEventListener('message', onMsg); ov.remove(); } }, 'Đóng')),
+    stat, h('div', { class: 'dbg-split' }, stage, logEl)));
+  document.body.append(ov);
+}
+
+/* ---------- bảng quản trị (chỉ khi đã mở chế độ debug) ---------- */
 function toCSV(rows) {
   if (!rows.length) return '';
   const cols = [...rows.reduce((s, r) => { Object.keys(r).forEach(k => s.add(k)); return s; }, new Set())];
@@ -974,8 +1032,10 @@ function download(name, text) {
 function renderAdmin() {
   const n = () => LS.get('swipe:ratings', []).length;
   const box = h('div', { class: 'admin closed' },
-    h('button', { class: 'gear', onclick: () => box.classList.toggle('closed') }, '⚙ admin'),
-    h('div', null, 'backend: ' + S.store.name),
+    h('button', { class: 'gear', onclick: () => box.classList.toggle('closed') }, '⚙ debug'),
+    h('div', null, 'backend: ' + S.store.name + ' · ' + (document.querySelector('script[src*="app.js"]') || {}).src?.split('?v=')[1]),
+    h('button', { onclick: openVideoTester }, 'Thử video'),
+    h('button', { onclick: () => { location.href = location.pathname + '?debug=1&min=3'; } }, 'Phiên nhanh (3 giây/video)'),
     h('button', { onclick: () => download('ratings.csv', toCSV(LS.get('swipe:ratings', []))) }, 'Tải ratings.csv'),
     h('button', { onclick: () => download('inventory.csv', toCSV(LS.get('swipe:inventory', []))) }, 'Tải inventory.csv'),
     h('button', { onclick: () => { toast(`ratings: ${n()} dòng`); } }, 'Đếm dòng'),
@@ -985,7 +1045,8 @@ function renderAdmin() {
       const avgW = w.length ? Math.round(w.reduce((a, r) => a + r.watched_ms, 0) / w.length / 1000) : 0;
       toast(`${st.n} lượt chấm · TB ${st.n ? fmtSec(st.avg_ms) : '-'} / video · TB phát ${avgW}s / video`, 5000);
     } }, 'Thống kê thời gian'),
-    h('button', { onclick: () => { if (confirm('Xóa toàn bộ dữ liệu trên trình duyệt này?')) { localStorage.clear(); location.reload(); } } }, 'Xóa dữ liệu local'));
+    h('button', { onclick: () => { if (confirm('Xóa toàn bộ dữ liệu trên trình duyệt này?')) { localStorage.clear(); location.reload(); } } }, 'Xóa dữ liệu local'),
+    h('button', { onclick: () => { LS.set('swipe:debug_ok', ''); location.href = location.pathname; } }, 'Thoát debug'));
   document.body.append(box);
 }
 
