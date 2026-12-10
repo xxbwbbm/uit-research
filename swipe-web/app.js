@@ -331,7 +331,7 @@ async function boot() {
   const qs = new URLSearchParams(location.search);
   const wantDebug = qs.get('debug') === '1' || qs.get('admin') === '1';
   try {
-    const [cfg, videos, cards] = await Promise.all(['config.json', 'videos.json', 'cards.json'].map(f => fetch(f).then(r => {
+    const [cfg, videos, cards] = await Promise.all(['config.json', 'videos.json', 'cards.json'].map(f => fetch(f, { cache: 'no-cache' }).then(r => { // luôn kiểm tra bản mới của config/videos/cards
       if (!r.ok) throw new Error(f + ' ' + r.status); return r.json();
     })));
     S.cfg = cfg; S.videos = videos.map(normVideo); S.cards = cards;
