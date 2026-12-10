@@ -79,3 +79,17 @@ watched_ms, dwell_ms, swipe_ms, muted, device, created_at`
 - Chưa tải trước video kế tiếp (mỗi lúc chỉ có một player), nên có thể mất 1–2 giây chờ khi chuyển video.
 - Văn bản đồng ý (`consent`) trong `config.json` là **bản nháp**, cần thầy/cô duyệt.
 - Phần Supabase chưa được thử với một project thật.
+
+## Nguồn video hỗ trợ
+
+Cột `id` trong `videos.json` (hoặc tham số `?video=` trên URL) nhận:
+
+| Nguồn | Ví dụ | Ghi chú |
+|---|---|---|
+| YouTube Shorts | `https://www.youtube.com/shorts/HJF247AsWpY` hoặc ID 11 ký tự | Chạy cả ở localhost lẫn GitHub Pages. |
+| TikTok | `https://www.tiktok.com/@user/video/7687682707899403551` | Dùng trình phát nhúng `player/v1`. **Không chạy ở localhost** (TikTok trả lỗi 2005 TOO_MANY_REQUESTS vì giới hạn theo tên miền nhúng); chạy được trên GitHub Pages. Video tự phát ở chế độ tắt tiếng. Trình phát vẫn hiện số tim/bình luận/tên kênh, không tắt được. |
+| File trên máy | `videos/demo1.mp4` | Đặt file trong thư mục `swipe-web/videos/`. Repo công khai thì chỉ để video tự làm. |
+
+Gặp lỗi 2005, web thử tải lại 1 lần sau 3 giây; vẫn lỗi thì ghi `_status = embed_error:tt_2005` và chuyển sang video dự phòng.
+
+Thử nhúng TikTok nhanh: mở `tiktok_test.html`.

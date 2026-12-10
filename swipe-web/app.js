@@ -161,7 +161,7 @@ class BasePlayer {
   constructor(video) {
     this.video = video; this.acc = 0; this.playing = false; this.failed = false;
     this.last = performance.now();
-    this.onFail = () => {}; this.onNeedTap = () => {};
+    this.onFail = () => {}; this.onNeedTap = () => {}; this.onMuteChange = () => {};
     this._t = setInterval(() => this._tick(), 200);
   }
   _tick() {
@@ -222,7 +222,7 @@ class YouTubePlayer extends BasePlayer {
         onStateChange: e => {
           const st = e.data;
           this.playing = st === 1;
-          if (st === 1) { this.last = performance.now(); this.onNeedTap(false); }
+          if (st === 1) { this.last = performance.now(); this.onNeedTap(false); try { this.onMuteChange(this.p.isMuted()); } catch {} }
           if (st === 0) { try { this.p.seekTo(0); this.p.playVideo(); } catch {} } // lặp lại để người xem xem đủ thời gian
         },
         onError: e => this.fail('yt_' + e.data),
@@ -232,7 +232,7 @@ class YouTubePlayer extends BasePlayer {
   }
   tap() { try { this.p.playVideo(); } catch {} }
   muted() { try { return this.p.isMuted(); } catch { return null; } }
-  toggleMute() { try { this.p.isMuted() ? this.p.unMute() : this.p.mute(); } catch {} }
+  toggleMute() { try { const m = this.p.isMuted(); m ? this.p.unMute() : this.p.mute(); this.onMuteChange(!m); } catch {} }
   destroy() {
     this.destroyed = true; super.destroy(); clearTimeout(this._tapTimer);
     try { this.p && this.p.destroy(); } catch {}
@@ -257,11 +257,14 @@ class TikTokPlayer extends BasePlayer {
         if (d.value === 1) { this.last = performance.now(); this.onNeedTap(false); }
         if (d.value === 0) { this.send('seekTo', 0); this.send('play'); } // lặp lại cho đủ thời gian xem
       }
-      if (d.type === 'onMute') this._isMuted = !!d.value;
+      if (d.type === 'onMute') { this._isMuted = !!d.value; this.onMuteChange(this._isMuted); }
       if (d.type === 'onPlayerError') {
         const code = d.value && d.value.errorCode;
         if (code === 3002) this.onNeedTap(true); // trình duyệt chặn tự phát
-        else { console.warn('TikTok embed lỗi', d.value); this.fail('tt_' + (code || 'err')); }
+        else if (code === 2005 && !this._retried) { // TikTok giới hạn lượt tải theo tên miền: đợi rồi thử lại 1 lần
+          this._retried = true;
+          setTimeout(() => { if (this.f && !this.destroyed) this.f.src = this.f.src; }, 3000);
+        } else { console.warn('TikTok embed lỗi', d.value); this.fail('tt_' + (code || 'err')); }
       }
     };
     window.addEventListener('message', this._msg);
@@ -271,8 +274,8 @@ class TikTokPlayer extends BasePlayer {
   send(type, value) { try { this.f.contentWindow.postMessage(value === undefined ? { type, 'x-tiktok-player': true } : { type, value, 'x-tiktok-player': true }, '*'); } catch {} }
   tap() { this.send('play'); }
   muted() { return this._isMuted; }
-  toggleMute() { this.send(this._isMuted ? 'unMute' : 'mute'); this._isMuted = !this._isMuted; }
-  destroy() { super.destroy(); clearTimeout(this._tapTimer); window.removeEventListener('message', this._msg); this.f && this.f.remove(); }
+  toggleMute() { this.send(this._isMuted ? 'unMute' : 'mute'); this._isMuted = !this._isMuted; this.onMuteChange(this._isMuted); }
+  destroy() { this.destroyed = true; super.destroy(); clearTimeout(this._tapTimer); window.removeEventListener('message', this._msg); this.f && this.f.remove(); }
 }
 
 /* File video trên máy (mp4/webm đặt trong thư mục swipe-web, ví dụ videos/abc.mp4) */
@@ -283,6 +286,7 @@ class FilePlayer extends BasePlayer {
     this.el.addEventListener('pause', () => { this.playing = false; });
     this.el.addEventListener('waiting', () => { this.playing = false; });
     this.el.addEventListener('error', () => this.fail('file'));
+    this.el.addEventListener('volumechange', () => this.onMuteChange(this.el.muted));
     box.append(this.el);
     this.el.play().catch(() => { this.el.muted = true; this.el.play().catch(() => this.onNeedTap(true)); }); // trình duyệt chặn tự phát có tiếng thì phát không tiếng
   }
@@ -473,7 +477,9 @@ function screenPlay() {
   if (!(player instanceof DemoPlayer)) {
     const tap = h('button', { class: 'tapplay', onclick: () => { player.tap(); tap.remove(); } }, '▶ Chạm để phát');
     player.onNeedTap = need => { if (need && !tap.isConnected) stage.append(tap); if (!need) tap.remove(); };
-    stage.append(h('button', { class: 'mute', onclick: e => { player.toggleMute(); e.target.textContent = player.muted() ? '🔇' : '🔊'; } }, '🔊'));
+    const mb = h('button', { class: 'mute', 'aria-label': 'Bật/tắt tiếng', onclick: () => player.toggleMute() }, '🔊');
+    player.onMuteChange = m => { mb.textContent = m ? '🔇' : '🔊'; };
+    stage.append(mb);
   }
   player.mount(stage);
 
