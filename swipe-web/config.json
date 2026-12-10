@@ -35,9 +35,9 @@
   },
   "cards_base": "../",
   "backend": {
-    "type": "local",
-    "supabase_url": "",
-    "supabase_anon_key": ""
+    "type": "supabase",
+    "supabase_url": "https://vtqqiwaharnptgfgsuvt.supabase.co",
+    "supabase_anon_key": "sb_publishable_bxYXKo-OXm-OwaQvfPna3Q_ZESktuZv"
   },
   "consent_is_draft": true,
   "consent": [

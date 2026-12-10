@@ -60,7 +60,7 @@ create policy anon_insert_ratings      on ratings      for insert to anon with c
 create policy anon_insert_inventory    on inventory    for insert to anon with check (true);
 -- Không có policy select/update/delete cho anon => người ngoài không đọc, sửa, xóa được.
 
-revoke all on participants, ratings, inventory from anon;
+revoke all on participants, ratings, inventory from anon, authenticated;
 grant insert on participants, ratings, inventory to anon;
 grant usage, select on all sequences in schema public to anon;  -- để bigserial hoạt động khi insert
 
