@@ -1,108 +1,181 @@
-# Web quẹt đánh giá video ngắn (prototype)
+# Web khảo sát: đánh giá video ngắn cho trẻ em
 
-Web tĩnh (HTML/CSS/JS thuần, không cần build). Người tham gia xem tối thiểu 15 giây mỗi video rồi quẹt:
-phải = phù hợp, trái = không phù hợp, lên = không chắc. Xong 15 video thì vuốt xé một pack 7 thẻ mèo (đảm bảo ít nhất 1 thẻ Mythic trở lên, cấu hình ở `guarantee`), rồi xem từng thẻ hiện ra. Pack đầu tiên của mỗi người có ít nhất 1 thẻ Evil hoặc Legendary (`first_pack_guarantee`). Thẻ Evil/Angel có cutscene khoảng 10 giây, có nút Bỏ qua (`cutscene`: tiers, seconds, sound).
+Web tĩnh (HTML/CSS/JS thuần, không cần build) để thu nhãn của người chấm cho đề tài NCKH về YouTube Shorts dành cho trẻ em. Người chấm xem mỗi video ít nhất 15 giây rồi quẹt: **phải = phù hợp**, **trái = không phù hợp**, **lên = không chắc**. Chấm xong một phiên thì được mở một pack thẻ mèo làm phần thưởng. Phần thưởng không phụ thuộc vào câu trả lời.
 
-## Chạy thử trên máy
+- **Link cho người chấm:** https://xxbwbbm.github.io/uit-research/ (tự chuyển vào `swipe-web/`)
+- **Database:** Supabase, project `survey-database`
+- **Chế độ debug:** `?debug=1`, cần mã (xem mục [Chế độ debug](#chế-độ-debug))
 
-Cần chạy qua một máy chủ web (mở trực tiếp file sẽ không tải được `config.json`).
+## Mục lục
 
-```bash
-# đứng ở thư mục chứa swipe-web và các thư mục ảnh (angel, common, ...)
-cd nnncat
-python -m http.server 8000
-# mở: http://localhost:8000/swipe-web/
-```
+1. [Luồng sử dụng](#luồng-sử-dụng)
+2. [Chạy trên máy](#chạy-trên-máy)
+3. [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+4. [Cấu hình (`config.json`)](#cấu-hình-configjson)
+5. [Danh sách video](#danh-sách-video)
+6. [Chế độ debug](#chế-độ-debug)
+7. [Database (Supabase)](#database-supabase)
+8. [Dữ liệu ghi lại](#dữ-liệu-ghi-lại)
+9. [Đưa lên GitHub Pages](#đưa-lên-github-pages)
+10. [Trước khi mở khảo sát thật](#trước-khi-mở-khảo-sát-thật)
+11. [Hạn chế đã biết](#hạn-chế-đã-biết)
 
-Chế độ quản trị để thử nhanh (rút ngắn thời gian khóa, tải CSV):
-`http://localhost:8000/swipe-web/?debug=1&min=2`
+## Luồng sử dụng
 
-- `?debug=1` (hoặc `?admin=1` như cũ) mở chế độ debug, **cần nhập mã debug** lần đầu trên mỗi trình duyệt. Bảng nhỏ ở góc: tải `ratings.csv`, `inventory.csv`, thử phát video bất kỳ (YouTube/TikTok/mp4) kèm nhật ký, phiên nhanh 3 giây, xóa dữ liệu, thoát debug.
-- Đổi mã debug: `python tools/set_debug_pass.py`, rồi commit `config.json`. Mã chỉ lưu dạng băm. Lưu ý: đây là trang tĩnh nên mã chỉ chặn người lạ mở bảng debug, không phải bảo mật thật; dữ liệu thật được bảo vệ bằng RLS của Supabase. Đổi `study_id` thì phải đặt lại mã.
-- `&min=2` đổi số giây tối thiểu thành 2 (chỉ có tác dụng khi đã mở debug).
+1. **Màn giới thiệu:** văn bản đồng ý tham gia, ước tính thời gian, xác nhận từ 18 tuổi trở lên.
+2. **Chấm video:** 15 video mỗi phiên, gồm 2 video kiểm tra (`is_gold`). Nút trả lời khóa cho đến khi video *thực sự phát* đủ 15 giây; tạm dừng hoặc ẩn tab thì không tính. Sau khi người chấm bấm "Bắt đầu", web thử phát có tiếng. Nếu trình duyệt chặn, web phát không tiếng và người chấm bấm nút 🔊 để bật.
+3. **Mở pack:** vuốt xé pack 7 thẻ, có ít nhất 1 thẻ Mythic trở lên. Pack đầu tiên của mỗi người luôn có thẻ Evil hoặc Legendary. Thẻ Evil/Angel có cutscene khoảng 14 giây, có nút Bỏ qua.
+4. **Bộ sưu tập:** hàng đầu chia đôi Evil | Angel, ô chưa có hiện "?", có bộ lọc theo hạng thẻ. Người chấm nhận một mã khôi phục để lấy lại bộ sưu tập trên máy khác.
 
-Bố cục bộ sưu tập (hàng đầu chia đôi Evil | Angel, ô chưa có hiện "?") đặt trong `config.json` -> `collection`.
+## Chạy trên máy
 
-Mặc định `videos.json` là **40 video demo giả** (player giả có đồng hồ), để thử luồng mà không cần mạng.
+Phải chạy qua một máy chủ web. Mở trực tiếp file `index.html` sẽ không tải được `config.json`.
 
-## Cấu trúc
+- **Windows:** chạy `chay_web.bat`. File này mở máy chủ ở thư mục cha (để đọc được ảnh thẻ) và mở sẵn `http://localhost:8000/swipe-web/?debug=1`.
+- **Cách khác:**
+  ```bash
+  cd <thư mục chứa swipe-web và các thư mục ảnh angel/, common/, ...>
+  python -m http.server 8000
+  # mở http://localhost:8000/swipe-web/
+  ```
+- Chạy ở `localhost` thì web **luôn lưu dữ liệu cục bộ** (localStorage), không ghi vào database, để dữ liệu thử không lẫn vào dữ liệu thật. Muốn thử ghi thật từ máy thì thêm `?db=1`.
+- Tắt máy chủ: nhấn `Ctrl+C` trong cửa sổ terminal.
+
+## Cấu trúc thư mục
 
 | File | Vai trò |
 |---|---|
-| `config.json` | Mọi tham số: số giây tối thiểu, số video mỗi phiên, câu hỏi, hạng thẻ, backend |
-| `videos.json` | Danh sách video (tạo từ CSV bằng `tools/make_videos_json.py`) |
-| `cards.json` | Danh sách thẻ (tạo từ `cards.csv` bằng `tools/make_cards_json.py`) |
-| `app.js`, `style.css`, `index.html` | Giao diện và logic |
-| `supabase.sql` | Bảng, quy tắc bảo mật, hàm RPC |
+| `index.html` | Trang khảo sát |
+| `demo.html` | Trang demo (chơi thử 3 video, mở pack, cutscene, bộ sưu tập). Chỉ mở được khi đã nhập mã debug. Dữ liệu lưu riêng với khóa `demo:` |
+| `app.js`, `style.css` | Logic và giao diện |
+| `config.json` | Mọi tham số: thời gian, số video, câu hỏi, hạng thẻ, backend, mã debug (dạng băm) |
+| `videos.json` | Danh sách video |
+| `cards.json` | Danh sách thẻ mèo |
+| `supabase.sql` | Bảng, RLS, hàm RPC của database |
+| `tools/make_videos_json.py` | Tạo `videos.json` từ CSV |
+| `tools/make_cards_json.py` | Tạo `cards.json` từ `cards.csv` |
+| `tools/set_debug_pass.py` | Đổi mã debug |
+| `tools/demo_videos.csv` | Mẫu CSV danh sách video |
+| `chay_web.bat` | Chạy web trên Windows (chỉ có trên máy, không đưa lên GitHub) |
 
-Đổi số giây tối thiểu, câu hỏi hay thêm câu hỏi phụ chỉ cần sửa `config.json`.
-Khi sửa câu hỏi/quy tắc, tăng `config_version` để dữ liệu cũ và mới không bị lẫn.
+Ảnh thẻ mèo nằm ngoài `swipe-web/`, trong các thư mục `angel/`, `common/`, `evil/`, `legendary/`, `mythic/`, `rare/`, `uncommon/`. Đường dẫn đặt ở `cards_base` (mặc định `../`).
 
-## Dùng video YouTube Shorts thật
+**Sau mỗi lần sửa `app.js` hoặc `style.css`**, tăng số phiên bản `?v=...` trong `index.html` và `demo.html`. Nếu không, trình duyệt của người chấm có thể giữ bản cũ tới 10 phút. `config.json`, `videos.json` và `cards.json` thì web luôn kiểm tra bản mới khi tải trang.
 
-1. Làm file CSV theo mẫu `tools/demo_videos.csv`, đặt `platform` = `youtube` và `video_id` là ID 11 ký tự.
-2. `python tools/make_videos_json.py videos.csv videos.json`
-3. Một số video không cho nhúng (chủ kênh tắt). Web sẽ tự bỏ qua video đó, ghi một dòng
-   `_status = embed_error:...` và lấy video dự phòng (`spare_videos` trong config).
-4. Cần kiểm tra điều khoản YouTube về nhúng và dùng API trước khi chạy thật.
+## Cấu hình (`config.json`)
 
-## Nối Supabase
-
-1. Tạo project, chạy `supabase.sql` trong SQL Editor.
-2. Trong `config.json`, sửa `backend` thành:
-   `{"type": "supabase", "supabase_url": "https://xxxx.supabase.co", "supabase_anon_key": "<khóa anon/publishable>"}`
-3. Chỉ dùng khóa **anon/publishable**, tuyệt đối không đưa `service_role` vào web.
-4. Xuất `ratings` ra CSV định kỳ. Gói Free không có sao lưu tự động.
-
-Nếu mạng lỗi lúc gửi dữ liệu, web giữ lại trong trình duyệt và gửi lại lần sau.
-
-## Đưa lên GitHub Pages
-
-- Đưa `swipe-web/` và các thư mục ảnh vào repo, rồi sửa `cards_base` trong `config.json` cho đúng đường dẫn
-  tới thư mục chứa `common/`, `rare/`... (mặc định `../`, tức cạnh `swipe-web`).
-- Ảnh tải lười (`loading="lazy"`), chỉ nạp khi cuộn tới.
-
-## Dữ liệu ghi lại (bảng `ratings`, mỗi dòng = một câu trả lời)
-
-`study_id, config_version, session_id, rater_id, video_id, platform, question_id, value, position, is_gold,
-watched_ms, dwell_ms, swipe_ms, muted, device, created_at`
-
-- `watched_ms`: thời gian video **thực sự phát** (không tính lúc tạm dừng hoặc tab ẩn). Dùng cột này để lọc khi phân tích.
-- `swipe_ms`: từ lúc mở khóa đến lúc quẹt.
-- `is_gold`: video kiểm tra chất lượng người đánh giá.
-- Dòng `question_id = _session`: tổng kết một phiên. `dwell_ms` là thời gian cả phiên, `watched_ms` là tổng thời gian video thực sự phát.
-  Thời gian trung bình hiện ở màn giới thiệu/kết thúc là thời gian chấm MỘT video (`dwell_ms` của dòng câu hỏi chính, cần ít nhất 5 lượt chấm; bỏ lượt < 3 giây hoặc > 5 phút), không phải thời gian cả phiên.
-- Dòng `question_id = _status`: video không phát được (`embed_error:...`).
-
-## Hạn chế đã biết
-
-- Khóa 15 giây chỉ chặn ở phía trình duyệt. Người cố ý vẫn có thể bỏ qua, nên khi phân tích hãy loại các dòng có `watched_ms` < 15000.
-- Chưa tải trước video kế tiếp (mỗi lúc chỉ có một player), nên có thể mất 1–2 giây chờ khi chuyển video.
-- Văn bản đồng ý (`consent`) trong `config.json` là **bản nháp**, cần thầy/cô duyệt.
-- Phần Supabase chưa được thử với một project thật.
-
-## Nguồn video hỗ trợ
-
-Cột `id` trong `videos.json` (hoặc tham số `?video=` trên URL) nhận:
-
-| Nguồn | Ví dụ | Ghi chú |
+| Khóa | Ý nghĩa | Hiện tại |
 |---|---|---|
-| YouTube Shorts | `https://www.youtube.com/shorts/HJF247AsWpY` hoặc ID 11 ký tự | Chạy cả ở localhost lẫn GitHub Pages. |
-| TikTok | `https://www.tiktok.com/@user/video/7687682707899403551` | Dùng trình phát nhúng `player/v1`. **Không chạy ở localhost** (TikTok trả lỗi 2005 TOO_MANY_REQUESTS vì giới hạn theo tên miền nhúng); chạy được trên GitHub Pages. Video tự phát ở chế độ tắt tiếng. Trình phát vẫn hiện số tim/bình luận/tên kênh, không tắt được. |
-| File trên máy | `videos/demo1.mp4` | Đặt file trong thư mục `swipe-web/videos/`. Repo công khai thì chỉ để video tự làm. |
+| `study_id` | Tên đợt thu thập, ghi vào mọi dòng dữ liệu | `pilot-001` |
+| `config_version` | Tăng mỗi khi đổi câu hỏi hoặc quy tắc, để dữ liệu cũ và mới không lẫn | `1` |
+| `min_watch_seconds` | Số giây phải xem trước khi trả lời | 15 |
+| `session_size` | Số video mỗi phiên (đã gồm video kiểm tra) | 15 |
+| `gold_per_session` | Số video kiểm tra mỗi phiên | 2 |
+| `spare_videos` | Số video dự phòng khi có video không phát được | 3 |
+| `cards_per_pack` | Số thẻ mỗi pack | 7 |
+| `guarantee` | Đảm bảo mỗi pack có ít nhất 1 thẻ thuộc các hạng này | Legendary, Mythic |
+| `first_pack_guarantee` | Đảm bảo cho pack đầu tiên | Evil, Legendary |
+| `cutscene` | Hạng có cutscene, thời lượng, tỉ lệ hiển thị cho vui (`display_odds`), âm thanh | Evil, Angel; 14 giây |
+| `swipe` | Câu hỏi chính và 3 lựa chọn | "Video này có phù hợp để trẻ em xem một mình không?" |
+| `followups` | Câu hỏi phụ đang bật | trống |
+| `followups_disabled` | Câu hỏi phụ đã soạn nhưng đang tắt ("Trông như do AI tạo ra?", "Có giá trị học tập?"). Muốn bật thì chuyển sang `followups` | |
+| `consent`, `consent_is_draft` | Văn bản đồng ý tham gia. Đang là **bản nháp**, cần GVHD duyệt | |
+| `collection` | Bố cục bộ sưu tập | |
+| `backend` | `local` hoặc `supabase` (URL + khóa publishable) | `supabase` |
+| `debug.pass_sha256` | Mã debug dạng băm | |
 
-Gặp lỗi 2005, web thử tải lại 1 lần sau 3 giây; vẫn lỗi thì ghi `_status = embed_error:tt_2005` và chuyển sang video dự phòng.
+## Danh sách video
 
-Thử nhúng một video bất kỳ: mở `?debug=1`, bấm ⚙ debug → "Thử video".
+Mỗi dòng trong `videos.json` có `id`, `platform`, `duration_s`, `stratum`, `channel_id`, `gold`, `expected`. Cột `id` nhận cả link đầy đủ:
 
-## Link cho người chấm và trang nội bộ
+| Nguồn | Ví dụ `id` | Ghi chú |
+|---|---|---|
+| YouTube Shorts | `https://www.youtube.com/shorts/HJF247AsWpY` hoặc `HJF247AsWpY` | Nguồn chính của đề tài. Chạy cả ở localhost lẫn GitHub Pages |
+| TikTok | `https://www.tiktok.com/@user/video/7687682707899403551` | Trình phát nhúng `player/v1`. **Không chạy ở localhost** (TikTok trả lỗi 2005 vì giới hạn theo tên miền nhúng), chạy được trên GitHub Pages. Trình phát vẫn hiện số tim, bình luận, tên kênh và không tắt được. Gặp lỗi 2005, web thử tải lại 1 lần sau 3 giây |
+| File mp4 | `videos/demo1.mp4` | Đặt trong `swipe-web/videos/`. Repo công khai nên chỉ để video tự làm |
 
-- Người chấm chỉ cần link gốc `https://xxbwbbm.github.io/uit-research/`: trang gốc tự chuyển thẳng vào web khảo sát.
-- Mọi thứ nội bộ nằm sau mã debug: bảng ⚙ debug (`?debug=1`), "Thử video", và **trang demo** `demo.html` (chơi thử 3 video, mở pack, xem cutscene Evil/Angel, bộ sưu tập). Mở `demo.html` khi chưa nhập mã thì bị chuyển về trang khảo sát.
+**Tạo danh sách từ CSV:**
+```bash
+python tools/make_videos_json.py videos.csv videos.json
+```
+CSV theo mẫu `tools/demo_videos.csv`. Video kiểm tra đặt `gold = true` và `expected` = `yes`, `no` hoặc `unsure`.
+
+**Video không phát được** (bị xóa, chủ kênh tắt nhúng, lỗi mạng): web tự bỏ qua, ghi một dòng `_status = embed_error:...` rồi lấy video dự phòng.
+
+**Thử một video bất kỳ:** thêm `?video=<link>` vào URL (video đó hiện đầu phiên), hoặc dùng "Thử video" trong bảng debug.
+
+**Chia video:** web ưu tiên video người này chưa xem, rồi đến video có ít lượt chấm nhất (hàm `video_counts`).
+
+## Chế độ debug
+
+Mở `?debug=1` (link `?admin=1` cũ vẫn dùng được). Lần đầu trên mỗi trình duyệt phải nhập mã debug, sau đó trình duyệt tự nhớ. Mã không ghi trong README. Ai cần thì hỏi chủ repo.
+
+Bảng ⚙ debug ở góc phải gồm:
+
+- **Thử video:** dán link YouTube, TikTok hoặc mp4, xem phát được không, kèm nhật ký trạng thái.
+- **Phiên nhanh:** mỗi video chỉ cần xem 3 giây. Có thể đặt số giây khác bằng `&min=<giây>`.
+- **Demo:** mở pack thử, mở pack đầu tiên, cutscene Evil, cutscene Angel, chơi thử 3 video, trang demo đầy đủ. Các nút này chạy trong `demo.html`, dữ liệu tách riêng với khảo sát.
+- **Dữ liệu:** tải `ratings.csv`, tải `inventory.csv`, đếm dòng, thống kê thời gian, xóa dữ liệu trên trình duyệt này.
+- **Thoát debug:** trình duyệt quên mã.
+
+**Đổi mã:** chạy `python tools/set_debug_pass.py` trong thư mục `swipe-web`, rồi commit `config.json`. Mã chỉ lưu dạng băm SHA-256 của `<study_id>:<mã>`, nên **đổi `study_id` thì phải đặt lại mã**.
+
+Web là trang tĩnh, code công khai. Mã debug chỉ chặn người lạ mở bảng debug và trang demo, không phải bảo mật thật. Dữ liệu được bảo vệ ở database (xem mục dưới). Bảng debug chỉ đọc dữ liệu trên chính trình duyệt đang mở.
 
 ## Database (Supabase)
 
-- Project: `survey-database` (tổ chức uit-research, vùng Tokyo). `config.json` → `backend` đã điền URL và khóa **publishable** (được phép công khai).
-- Bảng: `participants`, `ratings`, `inventory`. RLS bật: khóa công khai chỉ được **thêm** dòng; đọc, sửa, xóa đều bị chặn (đã thử: SELECT/DELETE trả 401). Đọc qua 3 hàm `video_counts`, `restore_participant`, `video_time_stats`.
-- Xem/xuất dữ liệu: Supabase Dashboard → Table Editor → `ratings` → Export CSV. Xuất định kỳ: gói Free không có sao lưu tự động, project bị tạm dừng nếu không dùng khoảng 1 tuần.
-- Chạy ở `localhost` thì web **tự lưu cục bộ**, không ghi vào database (tránh lẫn dữ liệu thử). Muốn thử ghi thật từ máy: thêm `?db=1`.
+- **Project:** `survey-database`, tổ chức `uit-research`, vùng Tokyo, gói Free. URL: `https://vtqqiwaharnptgfgsuvt.supabase.co`.
+- **Khóa:** `config.json` dùng khóa **publishable** (`sb_publishable_...`). Khóa này được phép để công khai. **Không bao giờ** đưa khóa secret hoặc `service_role` vào web hay repo.
+- **Bảng:**
+  - `participants`: người tham gia; mã khôi phục chỉ lưu dạng băm.
+  - `ratings`: mỗi dòng là một câu trả lời.
+  - `inventory`: thẻ mèo đã nhận.
+- **Bảo mật:** RLS bật trên cả 3 bảng. Khóa công khai chỉ được **thêm** dòng; đọc, sửa, xóa đều bị chặn (đã thử: SELECT và DELETE trả về 401). Đọc dữ liệu tối thiểu qua 3 hàm `security definer`:
+  - `video_counts`: số người đã chấm mỗi video.
+  - `restore_participant`: lấy lại bộ sưu tập bằng mã.
+  - `video_time_stats`: thời gian chấm trung bình.
+- **Dựng lại từ đầu:** tạo project mới, chạy toàn bộ `supabase.sql` trong SQL Editor, rồi sửa `backend` trong `config.json`.
+- **Xem và xuất dữ liệu:** Supabase Dashboard → Table Editor → `ratings` → Export → CSV.
+- **Mất mạng lúc gửi:** web giữ dữ liệu trong trình duyệt và gửi lại ở lần mở sau.
+- **Gói Free:** không có sao lưu tự động; project tự tạm dừng nếu không có ai dùng khoảng 1 tuần (bật lại thì dữ liệu vẫn còn). Trong đợt thu thập, **xuất CSV mỗi tuần**.
+
+## Dữ liệu ghi lại
+
+Bảng `ratings`, mỗi dòng là một câu trả lời:
+
+`study_id, config_version, session_id, rater_id, video_id, platform, question_id, value, position, is_gold, watched_ms, dwell_ms, swipe_ms, muted, device, created_at`
+
+- `question_id = child_suitable`: câu hỏi chính. `value` là `yes`, `no` hoặc `unsure`.
+- `watched_ms`: thời gian video **thực sự phát**, không tính lúc tạm dừng hay ẩn tab. Khi phân tích, loại các dòng có `watched_ms` < 15000.
+- `dwell_ms`: thời gian từ lúc hiện video đến lúc trả lời.
+- `swipe_ms`: thời gian từ lúc mở khóa đến lúc quẹt.
+- `is_gold`: video kiểm tra; so với `expected` trong `videos.json` để lọc người chấm ẩu.
+- `muted`: video có đang tắt tiếng lúc trả lời không.
+- `question_id = _session`: dòng tổng kết một phiên. `dwell_ms` là thời gian cả phiên, `watched_ms` là tổng thời gian video thực sự phát.
+- `question_id = _status`: video không phát được (`embed_error:...`).
+
+Thời gian trung bình hiện ở màn giới thiệu là thời gian chấm **một** video. Con số này tính từ `dwell_ms` của câu hỏi chính, cần ít nhất 5 lượt, bỏ các lượt dưới 3 giây hoặc trên 5 phút.
+
+## Đưa lên GitHub Pages
+
+- Repo: `xxbwbbm/uit-research`. Pages bật ở nhánh `main`, thư mục `/ (root)`. File `index.html` ở gốc repo tự chuyển sang `swipe-web/`.
+- Đẩy code lên `main` thì sau 1–2 phút Pages tự cập nhật.
+- **Ảnh thẻ mèo chưa đưa lên repo**, nên trên GitHub thẻ và cutscene chưa có ảnh. Chỉ đưa lên nếu được phép đăng công khai các ảnh đó. Đặt các thư mục ảnh ở gốc repo, cạnh `swipe-web/`.
+- Giới hạn của GitHub Pages: trang tối đa 1 GB, băng thông giới hạn mềm 100 GB/tháng. Video do YouTube hoặc TikTok phát nên không tính vào băng thông này.
+
+## Trước khi mở khảo sát thật
+
+- [ ] Thay `videos.json` (đang là **40 video demo giả**) bằng danh sách YouTube Shorts thật, kèm video kiểm tra (`gold`, `expected`).
+- [ ] Kiểm tra từng video còn nhúng được (dùng "Thử video" hoặc chạy thử một phiên).
+- [ ] Đổi `study_id` (ví dụ `pilot-001` cho đợt chạy thử, `main-2027` cho đợt chính), rồi đặt lại mã debug.
+- [ ] Chốt câu hỏi phụ (bật hoặc tắt "Trông như do AI tạo ra?") và tăng `config_version`.
+- [ ] GVHD duyệt văn bản đồng ý, rồi đặt `consent_is_draft` thành `false`.
+- [ ] Chạy thử với 5–10 người, có ít nhất một người dùng iPhone (Safari chặn tự phát có tiếng chặt hơn).
+- [ ] Đặt lịch xuất CSV hằng tuần.
+
+## Hạn chế đã biết
+
+- Khóa 15 giây chỉ chặn ở trình duyệt. Người cố tình vẫn vượt qua được, nên khi phân tích dùng `watched_ms` để lọc.
+- Chưa tải trước video kế tiếp, nên khi chuyển video có thể phải chờ 1–2 giây.
+- Trình phát TikTok hiện số tim và bình luận; các con số này có thể ảnh hưởng tới người chấm.
+- TikTok giới hạn lượt tải theo tên miền nhúng; nhiều người chấm cùng lúc có thể bị khóa tạm thời.
