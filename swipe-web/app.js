@@ -346,7 +346,9 @@ async function boot() {
   S.cfg.tiers.forEach(t => { S.tiers[t.key] = t; });
   const b = S.cfg.backend || {};
   // trang demo luôn lưu cục bộ, không bao giờ gửi lên máy chủ
-  S.store = !window.DEMO && b.type === 'supabase' && b.supabase_url && b.supabase_anon_key ? supabaseStore(b) : localStore();
+  // chạy trên máy (localhost) thì mặc định lưu cục bộ để không lẫn dữ liệu thử vào database; thêm ?db=1 để thử ghi thật
+  const isLocal = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && qs.get('db') !== '1';
+  S.store = !window.DEMO && !isLocal && b.type === 'supabase' && b.supabase_url && b.supabase_anon_key ? supabaseStore(b) : localStore();
   if (window.DEMO) { S.cfg.min_watch_seconds = 3; S.cfg.session_size = 3; S.cfg.gold_per_session = 0; }
   S.me = LS.get('swipe:me', null);
   S.inv = LS.get('swipe:inv', {});

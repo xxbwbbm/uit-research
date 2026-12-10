@@ -99,3 +99,10 @@ Thử nhúng một video bất kỳ: mở `?debug=1`, bấm ⚙ debug → "Thử
 
 - Người chấm chỉ cần link gốc `https://xxbwbbm.github.io/uit-research/`: trang gốc tự chuyển thẳng vào web khảo sát.
 - Mọi thứ nội bộ nằm sau mã debug: bảng ⚙ debug (`?debug=1`), "Thử video", và **trang demo** `demo.html` (chơi thử 3 video, mở pack, xem cutscene Evil/Angel, bộ sưu tập). Mở `demo.html` khi chưa nhập mã thì bị chuyển về trang khảo sát.
+
+## Database (Supabase)
+
+- Project: `survey-database` (tổ chức uit-research, vùng Tokyo). `config.json` → `backend` đã điền URL và khóa **publishable** (được phép công khai).
+- Bảng: `participants`, `ratings`, `inventory`. RLS bật: khóa công khai chỉ được **thêm** dòng; đọc, sửa, xóa đều bị chặn (đã thử: SELECT/DELETE trả 401). Đọc qua 3 hàm `video_counts`, `restore_participant`, `video_time_stats`.
+- Xem/xuất dữ liệu: Supabase Dashboard → Table Editor → `ratings` → Export CSV. Xuất định kỳ: gói Free không có sao lưu tự động, project bị tạm dừng nếu không dùng khoảng 1 tuần.
+- Chạy ở `localhost` thì web **tự lưu cục bộ**, không ghi vào database (tránh lẫn dữ liệu thử). Muốn thử ghi thật từ máy: thêm `?db=1`.
