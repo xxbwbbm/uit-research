@@ -157,6 +157,8 @@ function supabaseStore(b) {
 }
 
 /* ---------- trình phát video ---------- */
+// Trình duyệt chỉ cho phát có tiếng sau khi người dùng đã bấm vào trang (nút "Bắt đầu" là lần bấm đó).
+const userActivated = () => !!(navigator.userActivation ? navigator.userActivation.hasBeenActive : true);
 class BasePlayer {
   constructor(video) {
     this.video = video; this.acc = 0; this.playing = false; this.failed = false;
@@ -222,7 +224,16 @@ class YouTubePlayer extends BasePlayer {
         onStateChange: e => {
           const st = e.data;
           this.playing = st === 1;
-          if (st === 1) { this.last = performance.now(); this.onNeedTap(false); try { this.onMuteChange(this.p.isMuted()); } catch {} }
+          if (st === 1) {
+            this.last = performance.now(); this.onNeedTap(false);
+            try {
+              if (!this._triedSound && this.p.isMuted() && userActivated()) { this._triedSound = true; this._soundAt = performance.now(); this.p.unMute(); this.p.setVolume(100); }
+              this.onMuteChange(this.p.isMuted());
+            } catch {}
+          }
+          if (st === 2 && this._soundAt && performance.now() - this._soundAt < 2000) { // bật tiếng bị chặn làm video dừng: quay lại phát không tiếng
+            this._soundAt = 0; try { this.p.mute(); this.p.playVideo(); this.onMuteChange(true); } catch {}
+          }
           if (st === 0) { try { this.p.seekTo(0); this.p.playVideo(); } catch {} } // lặp lại để người xem xem đủ thời gian
         },
         onError: e => this.fail('yt_' + e.data),
@@ -254,7 +265,11 @@ class TikTokPlayer extends BasePlayer {
       if (d.type === 'onPlayerReady') this.send('play');
       if (d.type === 'onStateChange') {
         this.playing = d.value === 1;
-        if (d.value === 1) { this.last = performance.now(); this.onNeedTap(false); }
+        if (d.value === 1) {
+          this.last = performance.now(); this.onNeedTap(false);
+          if (!this._triedSound && userActivated()) { this._triedSound = true; this._soundAt = performance.now(); this.send('unMute'); }
+        }
+        if (d.value === 2 && this._soundAt && performance.now() - this._soundAt < 2000) { this._soundAt = 0; this.send('mute'); this.send('play'); }
         if (d.value === 0) { this.send('seekTo', 0); this.send('play'); } // lặp lại cho đủ thời gian xem
       }
       if (d.type === 'onMute') { this._isMuted = !!d.value; this.onMuteChange(this._isMuted); }
