@@ -333,3 +333,6 @@ a.link { color: var(--ink); }
 .dbg-split .stage { height: 420px; flex: none; }
 .dbg-log { flex: 1; min-width: 220px; max-height: 420px; overflow: auto; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
 .dbg-log .ok { color: var(--yes); } .dbg-log .bad { color: var(--no); }
+.admin .dbg-head { font-size: .7rem; color: var(--muted, #9aa3b5); margin-top: 6px; }
+.admin .dbg-pair { display: flex; gap: 4px; } .admin .dbg-pair button { flex: 1; }
+.admin:not(.closed) { max-height: calc(100vh - 16px); overflow: auto; }

@@ -383,6 +383,14 @@ function screenDemo() {
       S.inv = {}; S.me = null; S.colTiers = null; toast('Đã xóa dữ liệu demo.'); screenDemo();
     }),
     h('p', { class: 'muted', style: { marginTop: '18px' } }, h('a', { href: 'index.html', class: 'link' }, 'Mở trang khảo sát thật')));
+  // demo.html?do=pack|first|evil|angel|play|collection: chạy ngay một mục (dùng cho các nút trong bảng debug)
+  const act = new URLSearchParams(location.search).get('do');
+  if (act && !S._didDo) {
+    S._didDo = true;
+    history.replaceState(null, '', location.pathname); // tải lại trang thì không chạy lại
+    ({ pack: () => openPack(false), first: () => openPack(true), evil: () => cs('evil'), angel: () => cs('angel'),
+       play: startSession, collection: screenCollection }[act] || (() => {}))();
+  }
 }
 
 /* ---------- màn hình: giới thiệu ---------- */
@@ -1037,8 +1045,16 @@ function renderAdmin() {
     h('button', { class: 'gear', onclick: () => box.classList.toggle('closed') }, '⚙ debug'),
     h('div', null, 'backend: ' + S.store.name + ' · ' + (document.querySelector('script[src*="app.js"]') || {}).src?.split('?v=')[1]),
     h('button', { onclick: openVideoTester }, 'Thử video'),
-    window.DEMO ? h('button', { onclick: () => { location.href = './?debug=1'; } }, 'Về trang khảo sát')
-                : h('button', { onclick: () => { location.href = 'demo.html'; } }, 'Trang demo (cutscene, mở pack…)'),
+    h('div', { class: 'dbg-head' }, 'Demo (dữ liệu riêng, không lẫn khảo sát)'),
+    h('button', { onclick: () => { location.href = 'demo.html?do=pack'; } }, 'Mở pack thử'),
+    h('button', { onclick: () => { location.href = 'demo.html?do=first'; } }, 'Mở pack đầu tiên'),
+    h('div', { class: 'dbg-pair' },
+      h('button', { onclick: () => { location.href = 'demo.html?do=evil'; } }, 'Cutscene Evil'),
+      h('button', { onclick: () => { location.href = 'demo.html?do=angel'; } }, 'Cutscene Angel')),
+    h('button', { onclick: () => { location.href = 'demo.html?do=play'; } }, 'Chơi thử 3 video'),
+    h('button', { onclick: () => { location.href = 'demo.html'; } }, 'Trang demo đầy đủ'),
+    window.DEMO ? h('button', { onclick: () => { location.href = './?debug=1'; } }, 'Về trang khảo sát') : null,
+    h('div', { class: 'dbg-head' }, 'Dữ liệu'),
     h('button', { onclick: () => { location.href = './?debug=1&min=3'; } }, 'Phiên nhanh (3 giây/video)'),
     h('button', { onclick: () => download('ratings.csv', toCSV(LS.get('swipe:ratings', []))) }, 'Tải ratings.csv'),
     h('button', { onclick: () => download('inventory.csv', toCSV(LS.get('swipe:inventory', []))) }, 'Tải inventory.csv'),
