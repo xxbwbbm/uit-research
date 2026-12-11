@@ -519,6 +519,7 @@ function screenIntro() {
   const bar = h('i');
   start.className = 'cine-begin';
   start.textContent = 'Bắt đầu';
+  start.title = 'Đánh dấu ô đồng ý để bắt đầu';
   const ready = () => { bar.style.width = '100%'; stepPct.textContent = '100%'; stepName.textContent = `Sẵn sàng. ${timeEl.textContent.replace(/\.$/, '')}. Nên bật tiếng.`; };
   setTimeout(() => { bar.style.width = '62%'; stepPct.textContent = '62%'; }, 60);
   setTimeout(ready, 700);
@@ -545,7 +546,7 @@ function screenIntro() {
       h('p', { class: 'cine-note' }, 'Quẹt ngón tay, bấm nút hoặc dùng phím mũi tên đều được.'),
       extra.length ? h('div', { class: 'cine-links' }, extra) : null,
       h('details', { class: 'cine-restore' }, h('summary', null, 'Đã có mã khôi phục?'),
-        h('div', { class: 'row', style: { marginTop: '8px' } }, codeIn, h('button', { class: 'btn small', onclick: onRestore }, 'Khôi phục'))))));
+        h('div', { class: 'cine-restore-row' }, codeIn, h('button', { class: 'cine-restore-go', onclick: onRestore }, 'Khôi phục'))))));
   root().classList.add('cine');
 }
 
