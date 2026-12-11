@@ -615,3 +615,10 @@ html, body { overflow-x: hidden; }
 .cine-consent li { margin: 4px 0; line-height: 1.5; }
 .cine-consent li::marker { color: var(--brass); }
 @media (max-width: 600px) { .cine-consent { padding: 14px 16px; font-size: .9rem; } }
+
+/* Nút về màn hình chính trong lúc chấm */
+.topbar .backbtn { flex: none; height: 32px; padding: 0 12px; border: 1px solid rgba(239,229,208,.25); border-radius: 0; background: transparent;
+  color: var(--ink-2, #B9AE99); font: 500 .8rem var(--body, inherit); cursor: pointer; white-space: nowrap; }
+.topbar .backbtn:hover { color: var(--ink, #EFE5D0); border-color: var(--brass, #D2A55A); }
+.topbar .backbtn.armed { color: #050608; background: var(--brass, #D2A55A); border-color: var(--brass, #D2A55A); }
+.topbar .backbtn:focus-visible { outline: 2px solid var(--brass, #D2A55A); outline-offset: 2px; }

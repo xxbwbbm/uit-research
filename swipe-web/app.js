@@ -244,7 +244,7 @@ class YouTubePlayer extends BasePlayer {
           if (st === 2 && this._soundAt && performance.now() - this._soundAt < 2000) { // bật tiếng bị chặn làm video dừng: quay lại phát không tiếng
             this._soundAt = 0; try { this.p.mute(); this.p.playVideo(); this.onMuteChange(true); } catch {}
           }
-          if (st === 0) { try { this.p.seekTo(0); this.p.playVideo(); } catch {} } // lặp lại để người xem xem đủ thời gian
+          if (st === 0) { this.ended = true; try { this.p.seekTo(0); this.p.playVideo(); } catch {} } // lặp lại để người xem xem đủ thời gian
         },
         onError: e => this.fail('yt_' + e.data),
       },
@@ -280,7 +280,11 @@ class TikTokPlayer extends BasePlayer {
           if (!this._triedSound && userActivated()) { this._triedSound = true; this._soundAt = performance.now(); this.send('unMute'); }
         }
         if (d.value === 2 && this._soundAt && performance.now() - this._soundAt < 2000) { this._soundAt = 0; this.send('mute'); this.send('play'); }
-        if (d.value === 0) { this.send('seekTo', 0); this.send('play'); } // lặp lại cho đủ thời gian xem
+        if (d.value === 0) { // hết video: coi như đã xem trọn video (video ngắn hơn 15 giây), rồi phát lại
+          this.ended = true; this.send('seekTo', 0); this.send('play');
+          setTimeout(() => { if (!this.playing && !this.destroyed) this.onNeedTap(true); }, 1500);
+        }
+        if (d.value === 2 && !this._soundAt) this.onNeedTap(true); // bị tạm dừng (TikTok hiện "More videos"): cho chạm để phát tiếp
       }
       if (d.type === 'onMute') { this._isMuted = !!d.value; this.onMuteChange(this._isMuted); }
       if (d.type === 'onPlayerError') {
@@ -628,6 +632,20 @@ function screenPlay() {
   }
   player.mount(stage);
 
+  // Nút về màn hình chính: bấm 2 lần để tránh bấm nhầm; các video đã chấm xong vẫn được lưu
+  const backBtn = h('button', { class: 'backbtn', type: 'button', 'aria-label': 'Về màn hình chính' }, '← Trang chính');
+  let backArmed = 0;
+  backBtn.addEventListener('click', () => {
+    if (Date.now() - backArmed > 3000) {
+      backArmed = Date.now(); backBtn.classList.add('armed'); backBtn.textContent = 'Bấm lại để thoát';
+      toast(s.answered ? `Đã lưu ${s.answered} video bạn chấm xong. Video đang xem sẽ không được lưu.` : 'Video đang xem sẽ không được lưu.');
+      setTimeout(() => { if (backBtn.isConnected && Date.now() - backArmed >= 3000) { backBtn.classList.remove('armed'); backBtn.textContent = '← Trang chính'; } }, 3050);
+      return;
+    }
+    if (cur) { clearInterval(cur.timer); try { cur.player.destroy(); } catch {} cur = null; }
+    screenIntro();
+  });
+
   // Mỗi video có nhiều câu hỏi (c.questions), hỏi lần lượt trên cùng một ô quẹt; khóa 15 giây chỉ áp cho câu đầu
   const qs = c.questions, q = qs[0];
   const stepEl = h('div', { class: 'qstep' }, qs.length > 1 ? `Câu 1/${qs.length}` : '');
@@ -660,6 +678,7 @@ function screenPlay() {
 
   render(
     h('div', { class: 'topbar' },
+      backBtn,
       h('div', { class: 'count' }, `${s.answered + 1}/${c.session_size}`),
       h('div', { class: 'progress' }, h('i', { style: { width: (s.answered / c.session_size * 100) + '%' } }))),
     stage, pad, actions, optional);
@@ -673,7 +692,7 @@ function screenPlay() {
 
   cur.timer = setInterval(() => {
     const w = player.watchedMs();
-    const left = Math.max(0, needMs - w);
+    const left = player.ended ? 0 : Math.max(0, needMs - w);
     bar.style.width = Math.min(100, w / needMs * 100) + '%';
     actions.style.setProperty('--p', Math.min(1, w / needMs).toFixed(3));
     if (left > 0) subEl.textContent = `Xem thêm ${Math.ceil(left / 1000)} giây để mở nút trả lời`;
@@ -689,7 +708,7 @@ function screenPlay() {
   }, 150);
 }
 
-function isUnlocked() { return cur && cur.player.watchedMs() >= cur.needMs; }
+function isUnlocked() { return cur && (cur.player.watchedMs() >= cur.needMs || !!cur.player.ended); } // đã xem đủ 15 giây hoặc đã xem hết video
 
 function attachSwipe(pad) {
   let x0 = 0, y0 = 0, dragging = false;
