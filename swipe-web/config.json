@@ -1,6 +1,6 @@
 {
   "study_id": "pilot-001",
-  "config_version": "1",
+  "config_version": "1-q4",
   "title": "Đánh giá video ngắn cho trẻ em",
   "min_watch_seconds": 15,
   "session_size": 15,
@@ -49,19 +49,20 @@
     "Thẻ mèo là phần thưởng vui: không phụ thuộc vào câu trả lời của bạn, không có giá trị tiền, tỉ lệ rơi được công khai."
   ],
   "swipe": {
-    "id": "child_suitable",
-    "text": "Video này có phù hợp để trẻ em xem một mình không?",
+    "id": "child_directed",
+    "text": "Video này có hướng tới trẻ em không?",
+    "hint": "Nhân vật, nội dung hoặc cách nói được làm cho trẻ em xem.",
     "left": {
       "value": "no",
-      "label": "Không phù hợp"
-    },
-    "right": {
-      "value": "yes",
-      "label": "Phù hợp"
+      "label": "Không"
     },
     "up": {
       "value": "unsure",
-      "label": "Không chắc"
+      "label": "Không rõ"
+    },
+    "right": {
+      "value": "yes",
+      "label": "Có"
     }
   },
   "followups": [],
@@ -102,7 +103,7 @@
       "color": "#9aa0a6"
     }
   ],
-  "overhead_seconds": 5,
+  "overhead_seconds": 12,
   "collection": {
     "top_split": [
       "evil",
@@ -154,5 +155,75 @@
   "debug": {
     "pass_sha256": "919d075cbb9246ce1c0e83b551f92f5e4fd817795e4b26214c71b9c3d7c16aa4",
     "note": "Mã debug lưu dạng băm SHA-256 của '<study_id>:<mã>'. Đổi mã: python tools/set_debug_pass.py"
-  }
+  },
+  "questions": [
+    {
+      "id": "child_directed",
+      "text": "Video này có hướng tới trẻ em không?",
+      "hint": "Nhân vật, nội dung hoặc cách nói được làm cho trẻ em xem.",
+      "left": {
+        "value": "no",
+        "label": "Không"
+      },
+      "up": {
+        "value": "unsure",
+        "label": "Không rõ"
+      },
+      "right": {
+        "value": "yes",
+        "label": "Có"
+      }
+    },
+    {
+      "id": "problematic",
+      "text": "Video có nội dung không phù hợp với trẻ dưới 13 tuổi không?",
+      "hint": "Ví dụ: bạo lực, ngôn từ thô tục, nội dung người lớn, hành vi nguy hiểm.",
+      "left": {
+        "value": "no",
+        "label": "Không"
+      },
+      "up": {
+        "value": "unsure",
+        "label": "Không rõ"
+      },
+      "right": {
+        "value": "yes",
+        "label": "Có"
+      }
+    },
+    {
+      "id": "distressing",
+      "text": "Video có thể gây tổn thương tinh thần cho người xem không?",
+      "hint": "Ví dụ: chê bai, khiến người xem thấy mình có vấn đề, so sánh bản thân với người khác.",
+      "left": {
+        "value": "no",
+        "label": "Không"
+      },
+      "up": {
+        "value": "unsure",
+        "label": "Không rõ"
+      },
+      "right": {
+        "value": "yes",
+        "label": "Có"
+      }
+    },
+    {
+      "id": "ai_generated",
+      "text": "Video trông như do AI tạo ra?",
+      "hint": "Theo cảm nhận của bạn, không cần chắc chắn.",
+      "left": {
+        "value": "no",
+        "label": "Không"
+      },
+      "up": {
+        "value": "unsure",
+        "label": "Không rõ"
+      },
+      "right": {
+        "value": "yes",
+        "label": "Có"
+      }
+    }
+  ]
 }

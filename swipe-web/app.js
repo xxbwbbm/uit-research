@@ -344,6 +344,8 @@ async function boot() {
     const [cfg, videos, cards] = await Promise.all(['config.json', 'videos.json', 'cards.json'].map(f => fetch(f, { cache: 'no-cache' }).then(r => { // luôn kiểm tra bản mới của config/videos/cards
       if (!r.ok) throw new Error(f + ' ' + r.status); return r.json();
     })));
+    if (!Array.isArray(cfg.questions) || !cfg.questions.length) cfg.questions = [cfg.swipe];
+    cfg.swipe = cfg.questions[0]; // câu đầu dùng để đếm lượt chấm của mỗi video
     S.cfg = cfg; S.videos = videos.map(normVideo); S.cards = cards;
   } catch (e) {
     render(h('div', { class: 'card' }, h('h1', null, 'Không tải được dữ liệu'),
@@ -535,7 +537,7 @@ function screenIntro() {
     h('div', { class: 'cine-top' }, `Khảo sát sinh viên UIT, ${month}`),
     h('div', { class: 'cine-main' },
       h('h1', { class: 'cine-title' }, c.title),
-      h('p', { class: 'cine-sub' }, `${c.session_size} video ngắn. Xem mỗi video ít nhất ${c.min_watch_seconds} giây rồi quẹt để chấm: phải là phù hợp, trái là không phù hợp, lên là không chắc.`),
+      h('p', { class: 'cine-sub' }, `${c.session_size} video ngắn. Xem mỗi video ít nhất ${c.min_watch_seconds} giây rồi trả lời ${c.questions.length} câu hỏi ngắn bằng cách quẹt: phải là có, trái là không, lên là không rõ.`),
       h('details', { class: 'cine-consent', open: true },
         h('summary', null, c.consent_is_draft ? 'Thông tin tham gia (bản nháp, chờ duyệt)' : 'Thông tin tham gia'),
         h('ul', null, c.consent.map(t => h('li', null, tpl(t))))),
@@ -595,7 +597,7 @@ function screenPlay() {
   stage.append(shield, lock, lockbar);
 
   const player = makePlayer(v);
-  cur = { v, player, needMs, shownAt: performance.now(), unlockedAt: null, fu: {}, busy: false, timer: null };
+  cur = { v, player, needMs, shownAt: performance.now(), unlockedAt: null, fu: {}, busy: false, timer: null, step: 0, answers: [], lastAt: null };
   player.onFail = reason => onVideoFail(reason);
   if (!(player instanceof DemoPlayer)) {
     const tap = h('button', { class: 'tapplay', onclick: () => { player.tap(); tap.remove(); } }, '▶ Chạm để phát');
@@ -606,13 +608,18 @@ function screenPlay() {
   }
   player.mount(stage);
 
-  const q = c.swipe;
+  // Mỗi video có nhiều câu hỏi (c.questions), hỏi lần lượt trên cùng một ô quẹt; khóa 15 giây chỉ áp cho câu đầu
+  const qs = c.questions, q = qs[0];
+  const stepEl = h('div', { class: 'qstep' }, qs.length > 1 ? `Câu 1/${qs.length}` : '');
+  const qEl = h('div', { class: 'qtext' }, q.text);
+  const hintEl = h('div', { class: 'qhint' }, q.hint || '');
   const subEl = h('div', { class: 'sub' }, 'Quẹt hoặc bấm một nút bên dưới');
-  const pad = h('div', { class: 'pad', id: 'pad' }, h('div', { class: 'qtext' }, q.text), subEl);
+  const pad = h('div', { class: 'pad', id: 'pad' }, stepEl, qEl, hintEl, subEl);
   attachSwipe(pad);
 
   const mk = (cls, dir, label) => h('button', { class: 'act ' + cls, disabled: true, 'data-dir': dir, onclick: () => decide(dir) }, label);
-  const actions = h('div', { class: 'actions' }, mk('l', 'left', '← ' + q.left.label), mk('u', 'up', '↑ ' + q.up.label), mk('r', 'right', q.right.label + ' →'));
+  const bL = mk('l', 'left', '← ' + q.left.label), bU = mk('u', 'up', '↑ ' + q.up.label), bR = mk('r', 'right', q.right.label + ' →');
+  const actions = h('div', { class: 'actions' }, bL, bU, bR);
 
   const chips = h('div', { class: 'chips' }, (c.followups || []).map(f => {
     const btns = f.options.map(o => {
@@ -631,6 +638,12 @@ function screenPlay() {
       h('div', { class: 'count' }, `${s.answered + 1}/${c.session_size}`),
       h('div', { class: 'progress' }, h('i', { style: { width: (s.answered / c.session_size * 100) + '%' } }))),
     stage, pad, actions, optional);
+  cur.showStep = i => {
+    const qi = qs[i];
+    stepEl.textContent = `Câu ${i + 1}/${qs.length}`; qEl.textContent = qi.text; hintEl.textContent = qi.hint || '';
+    bL.textContent = '← ' + qi.left.label; bU.textContent = '↑ ' + qi.up.label; bR.textContent = qi.right.label + ' →';
+    pad.classList.remove('step-in'); void pad.offsetWidth; pad.classList.add('step-in');
+  };
 
   cur.timer = setInterval(() => {
     const w = player.watchedMs();
@@ -699,16 +712,26 @@ function decide(dir) {
     if (pad) { pad.classList.remove('shake'); void pad.offsetWidth; pad.classList.add('shake'); }
     return;
   }
-  cur.busy = true;
-  const q = S.cfg.swipe, choice = q[dir];
+  const qs = S.cfg.questions, q = qs[cur.step], choice = q[dir];
   const now = performance.now();
+  // swipe_ms: thời gian trả lời câu này (câu đầu tính từ lúc mở khóa, các câu sau tính từ câu trước)
+  const from = cur.step === 0 ? cur.unlockedAt : cur.lastAt;
+  cur.answers.push({ id: q.id, value: choice.value, ms: from ? Math.round(now - from) : null });
+  cur.lastAt = now;
+  if (cur.step < qs.length - 1) {
+    cur.step++;
+    const pad0 = $('#pad');
+    if (pad0) { pad0.classList.remove('go-left', 'go-right', 'go-up'); }
+    cur.showStep(cur.step);
+    return;
+  }
+  cur.busy = true;
   const meta = {
     watched_ms: Math.round(cur.player.watchedMs()), dwell_ms: Math.round(now - cur.shownAt),
-    swipe_ms: cur.unlockedAt ? Math.round(now - cur.unlockedAt) : null,
     muted: cur.player.muted(), device: deviceInfo(),
   };
-  const rows = [baseRow({ question_id: q.id, value: choice.value, ...meta })];
-  for (const [fid, val] of Object.entries(cur.fu)) if (val !== undefined) rows.push(baseRow({ question_id: fid, value: val, ...meta }));
+  const rows = cur.answers.map(a => baseRow({ question_id: a.id, value: a.value, swipe_ms: a.ms, ...meta }));
+  for (const [fid, val] of Object.entries(cur.fu)) if (val !== undefined) rows.push(baseRow({ question_id: fid, value: val, swipe_ms: null, ...meta }));
   S.store.addRatings(rows);
   if (!cur.v.gold) LS.push('swipe:seen', [cur.v.id]);
   const s = S.session; s.answered++; s.pos++; s.watchedTotal += meta.watched_ms; s.times.push(meta.dwell_ms);

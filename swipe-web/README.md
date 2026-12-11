@@ -78,7 +78,7 @@ Phải chạy qua một máy chủ web. Mở trực tiếp file `index.html` s�
 | `guarantee` | Đảm bảo mỗi pack có ít nhất 1 thẻ thuộc các hạng này | Legendary, Mythic |
 | `first_pack_guarantee` | Đảm bảo cho pack đầu tiên | Evil, Angel |
 | `cutscene` | Hạng có cutscene, thời lượng, tỉ lệ hiển thị cho vui (`display_odds`), âm thanh | Evil, Angel; 14 giây |
-| `swipe` | Câu hỏi chính và 3 lựa chọn | "Video này có phù hợp để trẻ em xem một mình không?" |
+| `questions` | Danh sách câu hỏi hỏi lần lượt cho mỗi video (quẹt phải = Có, trái = Không, lên = Không rõ). Câu đầu dùng để đếm lượt chấm | 4 câu: `child_directed`, `problematic`, `distressing` (3 nhãn như Xue và cs. 2026), `ai_generated` |
 | `followups` | Câu hỏi phụ đang bật | trống |
 | `followups_disabled` | Câu hỏi phụ đã soạn nhưng đang tắt ("Trông như do AI tạo ra?", "Có giá trị học tập?"). Muốn bật thì chuyển sang `followups` | |
 | `consent`, `consent_is_draft` | Văn bản đồng ý tham gia. Đang là **bản nháp**, cần GVHD duyệt | |
@@ -157,7 +157,7 @@ Bảng `ratings`, mỗi dòng là một câu trả lời:
 
 `study_id, config_version, session_id, rater_id, video_id, platform, question_id, value, position, is_gold, watched_ms, dwell_ms, swipe_ms, muted, device, created_at`
 
-- `question_id = child_suitable`: câu hỏi chính. `value` là `yes`, `no` hoặc `unsure`.
+- `question_id` là `child_directed`, `problematic`, `distressing` hoặc `ai_generated`; `value` là `yes`, `no` hoặc `unsure`. Khi tái hiện bài gốc, `unsure` được tính là 0 (bài gốc: 1 = có, 0 = không có hoặc không rõ). `swipe_ms` là thời gian trả lời riêng từng câu.
 - `watched_ms`: thời gian video **thực sự phát**, không tính lúc tạm dừng hay ẩn tab. Khi phân tích, loại các dòng có `watched_ms` < 15000.
 - `dwell_ms`: thời gian từ lúc hiện video đến lúc trả lời.
 - `swipe_ms`: thời gian từ lúc mở khóa đến lúc quẹt.

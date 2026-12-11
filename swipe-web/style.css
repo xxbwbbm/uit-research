@@ -579,3 +579,11 @@ html, body { overflow-x: hidden; }
   color: var(--ink); font: 500 .9rem var(--body, inherit); white-space: nowrap; cursor: pointer; transition: background .15s ease, color .15s ease; }
 .cine-restore-go:hover { background: var(--brass); color: var(--on-color); }
 .cine-restore-go:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
+
+/* Nhiều câu hỏi trên một video */
+.pad .qstep { font-family: var(--mono); font-size: .7rem; letter-spacing: .08em; color: var(--brass, var(--ink-2)); margin-bottom: 4px; }
+.pad .qhint { color: var(--ink-2); font-size: .78rem; line-height: 1.4; margin: 0 0 6px; }
+.pad .qhint:empty { display: none; }
+.pad.step-in { animation: stepIn .22s ease-out; }
+@keyframes stepIn { from { opacity: .3; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pad.step-in { animation: none; } }
