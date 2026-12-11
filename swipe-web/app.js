@@ -556,8 +556,9 @@ function screenIntro() {
     h('div', { class: 'cine-main' },
       h('h1', { class: 'cine-title' }, c.title),
       h('p', { class: 'cine-sub' }, `${c.session_size} video ngắn. Xem mỗi video ít nhất ${c.min_watch_seconds} giây rồi trả lời ${c.questions.length} câu hỏi ngắn bằng cách quẹt: phải là có, trái là không, lên là không rõ.`),
-      h('details', { class: 'cine-consent', open: true },
-        h('summary', null, c.consent_is_draft ? 'Thông tin tham gia (bản nháp, chờ duyệt)' : 'Thông tin tham gia'),
+      // Thông tin tham gia: luôn mở, đặt trong khung nổi bật để người tham gia đọc trước khi đồng ý
+      h('section', { class: 'cine-consent', 'aria-labelledby': 'consent-title' },
+        h('h2', { id: 'consent-title' }, 'Thông tin tham gia', c.consent_is_draft ? h('span', { class: 'cine-draft' }, 'bản nháp, chờ duyệt') : null),
         h('ul', null, c.consent.map(t => h('li', null, tpl(t))))),
       h('div', { class: 'cine-prog' }, bar),
       h('div', { class: 'cine-step' }, stepName, stepPct),

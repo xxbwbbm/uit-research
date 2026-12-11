@@ -605,3 +605,13 @@ html, body { overflow-x: hidden; }
 .cine-age-msg { font-size: .8rem; color: #F0A08A; }
 .cine-age input::-webkit-outer-spin-button, .cine-age input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .cine-age input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+/* Thông tin tham gia: khung nổi bật */
+.cine-consent { max-width: 46rem; margin: 0 0 1.6rem; padding: 18px 22px 16px; font-size: .95rem; color: var(--ink);
+  background: rgba(10,11,14,.82); border: 1px solid rgba(210,165,90,.55); border-left: 3px solid var(--brass); }
+.cine-consent h2 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; font: 600 1.05rem var(--body, inherit); color: var(--ink); }
+.cine-draft { font: 400 .72rem var(--mono, monospace); color: var(--brass); border: 1px solid rgba(210,165,90,.5); padding: 2px 6px; }
+.cine-consent ul { margin: 0; padding-left: 1.15em; }
+.cine-consent li { margin: 4px 0; line-height: 1.5; }
+.cine-consent li::marker { color: var(--brass); }
+@media (max-width: 600px) { .cine-consent { padding: 14px 16px; font-size: .9rem; } }
