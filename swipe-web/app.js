@@ -489,7 +489,7 @@ function screenIntro() {
   const start = h('button', { class: 'btn', disabled: true, onclick: onStart }, `Bắt đầu xem ${c.session_size} video`);
   // Tuổi: hỏi một lần cho người mới (dùng để tính tuổi trung bình người chấm), phải từ min_age trở lên
   const minAge = c.min_age || 18;
-  const needAge = !S.me;
+  const needAge = !S.me || S.me.age == null; // người cũ (vào trước khi có câu hỏi tuổi) cũng phải nhập
   const ageIn = h('input', { type: 'number', id: 'age', inputmode: 'numeric', min: minAge, max: 99, placeholder: 'VD: 21' });
   const ageMsg = h('span', { class: 'cine-age-msg' }, '');
   const ageOk = () => { const a = Number(ageIn.value); return Number.isInteger(a) && a >= minAge && a <= 99; };
@@ -512,6 +512,12 @@ function screenIntro() {
       S.me = { id: uuid(), code, age: Number(ageIn.value) };
       LS.set('swipe:me', S.me);
       await S.store.registerParticipant({ id: S.me.id, code_hash: await sha256(code), study_id: c.study_id, age: S.me.age, device: deviceInfo() });
+    } else if (S.me.age == null) {
+      // bảng participants chỉ cho ghi thêm, không cho sửa: lưu tuổi của người cũ thành một dòng _age trong ratings
+      S.me.age = Number(ageIn.value); LS.set('swipe:me', S.me);
+      await S.store.addRatings([{ study_id: c.study_id, config_version: c.config_version, session_id: null, rater_id: S.me.id,
+        video_id: '_profile', platform: null, question_id: '_age', value: String(S.me.age), position: 0, is_gold: false,
+        watched_ms: null, dwell_ms: null, swipe_ms: null, muted: null, device: deviceInfo(), created_at: new Date().toISOString() }]);
     }
     startSession();
   }
@@ -556,7 +562,7 @@ function screenIntro() {
       h('div', { class: 'cine-prog' }, bar),
       h('div', { class: 'cine-step' }, stepName, stepPct),
       needAge ? h('div', { class: 'cine-age' }, h('label', { for: 'age' }, 'Tuổi của bạn'), ageIn, ageMsg) : null,
-      h('label', { class: 'cine-check' }, agree, h('span', null, needAge ? 'Tôi đồng ý tham gia.' : 'Tôi đồng ý tham gia tiếp.')),
+      h('label', { class: 'cine-check' }, agree, h('span', null, S.me ? 'Tôi đồng ý tham gia tiếp.' : 'Tôi đồng ý tham gia.')),
       start,
       h('p', { class: 'cine-note' }, 'Quẹt ngón tay, bấm nút hoặc dùng phím mũi tên đều được.'),
       extra.length ? h('div', { class: 'cine-links' }, extra) : null,
