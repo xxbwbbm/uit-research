@@ -392,10 +392,10 @@ function screenDemo() {
   const slides = [
     { key: 'play', title: 'Chơi thử ba video', desc: `Đi trọn một phiên như người chấm thật, mỗi video chỉ cần xem ${S.cfg.min_watch_seconds} giây. Xong thì mở pack.`, cta: 'Bắt đầu', run: startSession },
     { key: 'pack', title: 'Mở một pack', desc: 'Bỏ qua phần chấm, xé luôn một pack bảy thẻ. Luôn có ít nhất một thẻ Mythic trở lên.', cta: 'Xé pack', run: () => openPack(false) },
-    { key: 'first', title: 'Pack đầu tiên', desc: 'Xóa bộ sưu tập demo rồi mở lại pack đầu, pack này luôn có thẻ Evil hoặc Legendary.', cta: 'Mở lại từ đầu', run: () => openPack(true) },
+    { key: 'first', title: 'Pack đầu tiên', desc: 'Xóa bộ sưu tập demo rồi mở lại pack đầu, pack này luôn có thẻ Evil hoặc Angel.', cta: 'Mở lại từ đầu', run: () => openPack(true) },
     { key: 'evil', title: 'Cutscene Evil', desc: 'Màn rút thẻ hiếm phía bóng tối: số tỉ lệ chạy dồn rồi nổ ra thẻ.', cta: 'Xem cutscene', run: () => cs('evil') },
     { key: 'angel', title: 'Cutscene Angel', desc: 'Phiên bản ánh sáng của màn rút thẻ hiếm, cùng nhịp với Evil.', cta: 'Xem cutscene', run: () => cs('angel') },
-    { key: 'collection', title: 'Bộ sưu tập', desc: `Đang có ${owned} thẻ, ${packs} pack chưa mở. Lọc theo hạng, xem riêng Evil và Legendary.`, cta: 'Mở bộ sưu tập', run: screenCollection },
+    { key: 'collection', title: 'Bộ sưu tập', desc: `Đang có ${owned} thẻ, ${packs} pack chưa mở. Lọc theo hạng, xem riêng Evil và Angel.`, cta: 'Mở bộ sưu tập', run: screenCollection },
     { key: 'tester', title: 'Thử một video', desc: 'Dán link YouTube, TikTok hoặc mp4 để xem có phát được không, kèm nhật ký trạng thái.', cta: 'Mở trình thử', run: openVideoTester },
   ];
   const tierColor = k => (S.tiers[k] && S.tiers[k].color) || '#9aa0a6';

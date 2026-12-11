@@ -24,7 +24,7 @@ Web tĩnh (HTML/CSS/JS thuần, không cần build) để thu nhãn của ngư�
 
 1. **Màn giới thiệu:** văn bản đồng ý tham gia, ước tính thời gian, xác nhận từ 18 tuổi trở lên.
 2. **Chấm video:** 15 video mỗi phiên, gồm 2 video kiểm tra (`is_gold`). Nút trả lời khóa cho đến khi video *thực sự phát* đủ 15 giây; tạm dừng hoặc ẩn tab thì không tính. Sau khi người chấm bấm "Bắt đầu", web thử phát có tiếng. Nếu trình duyệt chặn, web phát không tiếng và người chấm bấm nút 🔊 để bật.
-3. **Mở pack:** vuốt xé pack 7 thẻ, có ít nhất 1 thẻ Mythic trở lên. Pack đầu tiên của mỗi người luôn có thẻ Evil hoặc Legendary. Thẻ Evil/Angel có cutscene khoảng 14 giây, có nút Bỏ qua.
+3. **Mở pack:** vuốt xé pack 7 thẻ, có ít nhất 1 thẻ Mythic trở lên. Pack đầu tiên của mỗi người luôn có thẻ Evil hoặc Angel. Thẻ Evil/Angel có cutscene khoảng 14 giây, có nút Bỏ qua.
 4. **Bộ sưu tập:** hàng đầu chia đôi Evil | Angel, ô chưa có hiện "?", có bộ lọc theo hạng thẻ. Người chấm nhận một mã khôi phục để lấy lại bộ sưu tập trên máy khác.
 
 ## Chạy trên máy
@@ -76,7 +76,7 @@ Phải chạy qua một máy chủ web. Mở trực tiếp file `index.html` s�
 | `spare_videos` | Số video dự phòng khi có video không phát được | 3 |
 | `cards_per_pack` | Số thẻ mỗi pack | 7 |
 | `guarantee` | Đảm bảo mỗi pack có ít nhất 1 thẻ thuộc các hạng này | Legendary, Mythic |
-| `first_pack_guarantee` | Đảm bảo cho pack đầu tiên | Evil, Legendary |
+| `first_pack_guarantee` | Đảm bảo cho pack đầu tiên | Evil, Angel |
 | `cutscene` | Hạng có cutscene, thời lượng, tỉ lệ hiển thị cho vui (`display_odds`), âm thanh | Evil, Angel; 14 giây |
 | `swipe` | Câu hỏi chính và 3 lựa chọn | "Video này có phù hợp để trẻ em xem một mình không?" |
 | `followups` | Câu hỏi phụ đang bật | trống |
