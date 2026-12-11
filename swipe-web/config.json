@@ -34,7 +34,7 @@
     "sound": true
   },
   "cards_base": "../",
-  "cards_source": "local",
+  "cards_source": "storage",
   "backend": {
     "type": "supabase",
     "supabase_url": "https://vtqqiwaharnptgfgsuvt.supabase.co",

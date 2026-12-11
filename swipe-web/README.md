@@ -84,7 +84,7 @@ Phải chạy qua một máy chủ web. Mở trực tiếp file `index.html` s�
 | `consent`, `consent_is_draft` | Văn bản đồng ý tham gia. Đang là **bản nháp**, cần GVHD duyệt | |
 | `collection` | Bố cục bộ sưu tập | |
 | `backend` | `local` hoặc `supabase` (URL + khóa publishable) | `supabase` |
-| `cards_source` | `local` (ảnh cạnh `swipe-web`, theo `cards_base`) hoặc `storage` (bucket `cards` trên Supabase) | `local` |
+| `cards_source` | `local` (ảnh cạnh `swipe-web`, theo `cards_base`) hoặc `storage` (bucket `cards` trên Supabase) | `storage` |
 | `debug.pass_sha256` | Mã debug dạng băm | |
 
 ## Danh sách video
@@ -135,10 +135,10 @@ Web là trang tĩnh, code công khai. Mã debug chỉ chặn người lạ mở 
   - `inventory`: thẻ mèo đã nhận.
   - `videos`: danh sách video cần chấm, theo từng `study_id`. Ngoài cột web dùng (`id`, `platform`, `duration_s`, `channel_id`, `is_gold`, `target_votes`, `active`) còn có cột chỉ để phân tích: `url`, `expected`, `source_account`, `seed_topic`, `rank_in_feed`, `crawl_date`, `ai_label` (`ai` / `not_ai` / `unknown`), `ai_evidence`, `note`.
   - `cards`: 999 thẻ mèo (`id`, `file`, `tier`, `image_path`, `active`), đã nạp từ `cards.json`.
-  - Storage bucket `cards` (công khai): chỗ để ảnh thẻ mèo. **Đang trống.**
+  - Storage bucket `cards` (công khai): 999 ảnh thẻ mèo (63 MB), đường dẫn khớp cột `image_path`. Chỉ đọc; không ai tải lên được bằng khóa công khai.
 - **Web lấy dữ liệu từ đâu:** có database thì web đọc video qua hàm `get_videos(study_id)` và đọc thẻ từ bảng `cards`. Bảng `videos` trống (hoặc lỗi mạng) thì web dùng `videos.json`, tương tự `cards.json`. Dòng đầu bảng ⚙ debug cho biết đang dùng nguồn nào.
 - **Thêm video:** Table Editor → `videos` → Insert → *Import data from CSV*, hoặc `python tools/videos_to_sql.py videos.csv <study_id> > videos_seed.sql` rồi chạy trong SQL Editor. `study_id` phải khớp `config.json`. Video hỏng thì đặt `active = false`, đừng xóa.
-- **Ảnh thẻ trong Storage:** upload các thư mục `angel/`, `common/`... vào bucket `cards` (giữ nguyên tên thư mục), rồi đặt `cards_source` trong `config.json` thành `storage`. Hiện đang là `local` (đọc ảnh cạnh thư mục `swipe-web`).
+- **Ảnh thẻ:** web lấy ảnh từ bucket `cards` (`cards_source = storage`). Thêm ảnh mới: Supabase → Storage → `cards` → tải vào đúng thư mục hạng, rồi thêm dòng vào bảng `cards`. Muốn dùng ảnh trên máy (cạnh thư mục `swipe-web`) thì đặt `cards_source` thành `local`.
 - **Bảo mật:** RLS bật trên cả 3 bảng. Khóa công khai chỉ được **thêm** dòng; đọc, sửa, xóa đều bị chặn (đã thử: SELECT và DELETE trả về 401). Đọc dữ liệu tối thiểu qua 3 hàm `security definer`:
   - `video_counts`: số người đã chấm mỗi video.
   - `restore_participant`: lấy lại bộ sưu tập bằng mã.
@@ -172,7 +172,7 @@ Thời gian trung bình hiện ở màn giới thiệu là thời gian chấm **
 
 - Repo: `xxbwbbm/uit-research`. Pages bật ở nhánh `main`, thư mục `/ (root)`. File `index.html` ở gốc repo tự chuyển sang `swipe-web/`.
 - Đẩy code lên `main` thì sau 1–2 phút Pages tự cập nhật.
-- **Ảnh thẻ mèo chưa đưa lên repo**, nên trên GitHub thẻ và cutscene chưa có ảnh. Chỉ đưa lên nếu được phép đăng công khai các ảnh đó. Đặt các thư mục ảnh ở gốc repo, cạnh `swipe-web/`.
+- Ảnh thẻ mèo không nằm trong repo mà nằm ở Supabase Storage (bucket `cards`).
 - Giới hạn của GitHub Pages: trang tối đa 1 GB, băng thông giới hạn mềm 100 GB/tháng. Video do YouTube hoặc TikTok phát nên không tính vào băng thông này.
 
 ## Trước khi mở khảo sát thật
