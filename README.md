@@ -1,6 +1,6 @@
 # uit-research
 
-Mã nguồn cho đề tài NCKH sinh viên UIT về mức độ phù hợp của YouTube Shorts với trẻ em, có xét video do AI tạo.
+Mã nguồn cho đề tài NCKH sinh viên UIT về mức độ phù hợp của các nền tảng mạng xã hội đối với trẻ em, bao gồm cả các video do AI tạo.
 
 ## Nội dung repo
 
