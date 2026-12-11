@@ -1084,14 +1084,17 @@ async function sha256hex(t) {
 async function unlockDebug() {
   const want = S.cfg.debug && S.cfg.debug.pass_sha256;
   if (!want || !(window.crypto && crypto.subtle)) return false;
-  const rawGet = () => { try { return localStorage.getItem('debug_ok'); } catch { return null; } };
+  // Mã chỉ được nhớ trong tab đang mở (sessionStorage) và tối đa 2 giờ.
+  // Đóng tab, mở tab mới hoặc dán link vào tab khác đều phải nhập lại mã.
+  try { localStorage.removeItem('debug_ok'); } catch {} // bỏ cách nhớ vĩnh viễn của bản cũ
+  const rawGet = () => { try { const v = JSON.parse(sessionStorage.getItem('debug_ok') || 'null'); return v && v.h === want && Date.now() - v.t < 2 * 3600e3 ? v.h : null; } catch { return null; } };
   if (rawGet() === want) return true;
   return new Promise(res => {
     const inp = h('input', { type: 'password', placeholder: 'Mã debug', autocomplete: 'current-password' });
     const msg = h('p', { class: 'dbg-msg' }, '');
     const close = ok => { ov.remove(); res(ok); };
     const go = async () => {
-      if (await sha256hex(S.cfg.study_id + ':' + inp.value) === want) { try { localStorage.setItem('debug_ok', want); } catch {} close(true); }
+      if (await sha256hex(S.cfg.study_id + ':' + inp.value) === want) { try { sessionStorage.setItem('debug_ok', JSON.stringify({ h: want, t: Date.now() })); } catch {} close(true); }
       else { msg.textContent = 'Sai mã.'; inp.select(); }
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') close(false); });
@@ -1187,7 +1190,7 @@ function renderAdmin() {
           toast(`${st.n} lượt chấm, trung bình ${st.n ? fmtSec(st.avg_ms) : '-'} mỗi video, video phát trung bình ${avgW} giây`, 5000);
         }),
         item('Xóa dữ liệu trên trình duyệt', () => { if (confirm('Xóa toàn bộ dữ liệu trên trình duyệt này?')) { localStorage.clear(); location.reload(); } })),
-      h('button', { class: 'dbg-exit', onclick: () => { try { localStorage.removeItem('debug_ok'); } catch {} location.href = './'; } }, 'Thoát debug')));
+      h('button', { class: 'dbg-exit', onclick: () => { try { sessionStorage.removeItem('debug_ok'); localStorage.removeItem('debug_ok'); } catch {} location.href = './'; } }, 'Thoát debug')));
   box.querySelector('.gear').addEventListener('click', e => e.currentTarget.setAttribute('aria-expanded', String(!box.classList.contains('closed'))));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') box.classList.add('closed'); });
   document.body.append(box);

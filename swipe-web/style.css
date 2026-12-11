@@ -547,3 +547,4 @@ h1 { font-family: var(--display); font-weight: 400; letter-spacing: -.01em; }
 .dbg-log .ok { color: var(--yes); } .dbg-log .bad { color: var(--no); }
 @media (max-width: 600px) { .dbg-split .stage { height: 360px; width: 100%; } .dbg-log { border-left: 0; border-top: 1px solid rgba(239,229,208,.14); padding: 12px 0; } }
 @media (prefers-reduced-motion: reduce) { .dbg-panel, .dbg-item { transition: none; } }
+html, body { overflow-x: hidden; }

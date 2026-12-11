@@ -111,7 +111,7 @@ CSV theo mẫu `tools/demo_videos.csv`. Video kiểm tra đặt `gold = true` v�
 
 ## Chế độ debug
 
-Mở `?debug=1` (link `?admin=1` cũ vẫn dùng được). Lần đầu trên mỗi trình duyệt phải nhập mã debug, sau đó trình duyệt tự nhớ. Mã không ghi trong README. Ai cần thì hỏi chủ repo.
+Mở `?debug=1` (link `?admin=1` cũ vẫn dùng được). Mỗi tab mới phải nhập mã debug; mã chỉ được nhớ trong tab đó và tối đa 2 giờ. Bấm "Thoát debug" để khóa lại ngay. Mã không ghi trong README. Ai cần thì hỏi chủ repo.
 
 Bảng ⚙ debug ở góc phải gồm:
 
