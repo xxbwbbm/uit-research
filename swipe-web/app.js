@@ -750,8 +750,10 @@ function screenEnd() {
 /* ---------- thẻ và pack ---------- */
 function imgUrl(card) {
   const b = S.cfg.backend || {};
-  if (S.cfg.cards_source === 'storage' && b.supabase_url && card.image_path) // ảnh trong Supabase Storage, bucket "cards"
-    return b.supabase_url.replace(/\/$/, '') + '/storage/v1/object/public/cards/' + card.image_path.split('/').map(encodeURIComponent).join('/');
+  if (S.cfg.cards_source === 'storage' && b.supabase_url) { // ảnh trong Supabase Storage, bucket "cards"
+    const p = card.image_path || (card.tier + '/' + card.file);
+    return b.supabase_url.replace(/\/$/, '') + '/storage/v1/object/public/cards/' + p.split('/').map(encodeURIComponent).join('/');
+  }
   return encodeURI(S.cfg.cards_base + card.tier + '/' + card.file);
 }
 
