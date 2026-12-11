@@ -158,6 +158,7 @@ Bảng `ratings`, mỗi dòng là một câu trả lời:
 `study_id, config_version, session_id, rater_id, video_id, platform, question_id, value, position, is_gold, watched_ms, dwell_ms, swipe_ms, muted, device, created_at`
 
 - `question_id` là `child_directed`, `problematic`, `distressing` hoặc `ai_generated`; `value` là `yes`, `no` hoặc `unsure`. Khi tái hiện bài gốc, `unsure` được tính là 0 (bài gốc: 1 = có, 0 = không có hoặc không rõ). `swipe_ms` là thời gian trả lời riêng từng câu.
+- Bảng `participants` có cột `age` (tuổi người chấm, 18–99, hỏi một lần ở màn mở đầu). Tuổi trung bình: `select round(avg(age),1), count(age) from participants where study_id = 'pilot-001';`
 - `watched_ms`: thời gian video **thực sự phát**, không tính lúc tạm dừng hay ẩn tab. Khi phân tích, loại các dòng có `watched_ms` < 15000.
 - `dwell_ms`: thời gian từ lúc hiện video đến lúc trả lời.
 - `swipe_ms`: thời gian từ lúc mở khóa đến lúc quẹt.

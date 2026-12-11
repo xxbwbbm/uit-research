@@ -487,7 +487,19 @@ function screenIntro() {
   const unopened = LS.get('swipe:packs', 0);
   const agree = h('input', { type: 'checkbox', id: 'agree' });
   const start = h('button', { class: 'btn', disabled: true, onclick: onStart }, `Bắt đầu xem ${c.session_size} video`);
-  agree.addEventListener('change', () => { start.disabled = !agree.checked; });
+  // Tuổi: hỏi một lần cho người mới (dùng để tính tuổi trung bình người chấm), phải từ min_age trở lên
+  const minAge = c.min_age || 18;
+  const needAge = !S.me;
+  const ageIn = h('input', { type: 'number', id: 'age', inputmode: 'numeric', min: minAge, max: 99, placeholder: 'VD: 21' });
+  const ageMsg = h('span', { class: 'cine-age-msg' }, '');
+  const ageOk = () => { const a = Number(ageIn.value); return Number.isInteger(a) && a >= minAge && a <= 99; };
+  const sync = () => {
+    const a = Number(ageIn.value);
+    ageMsg.textContent = !needAge || !ageIn.value ? '' : (a < minAge ? `Khảo sát chỉ dành cho người từ ${minAge} tuổi.` : (ageOk() ? '' : 'Nhập tuổi từ ' + minAge + ' đến 99.'));
+    start.disabled = !(agree.checked && (!needAge || ageOk()));
+    start.title = start.disabled ? (needAge && !ageOk() ? 'Nhập tuổi và đánh dấu ô đồng ý để bắt đầu' : 'Đánh dấu ô đồng ý để bắt đầu') : '';
+  };
+  agree.addEventListener('change', sync); ageIn.addEventListener('input', sync);
   const codeIn = h('input', { type: 'text', placeholder: 'XXXX-XXXX', maxlength: 9 });
   const timeEl = h('p', { class: 'timeinfo' }, `Ước tính khoảng ${estMinutes()} phút.`);
   S.store.videoStats(c.study_id).then(st => {
@@ -497,9 +509,9 @@ function screenIntro() {
   async function onStart() {
     if (!S.me) {
       const code = makeCode();
-      S.me = { id: uuid(), code };
+      S.me = { id: uuid(), code, age: Number(ageIn.value) };
       LS.set('swipe:me', S.me);
-      await S.store.registerParticipant({ id: S.me.id, code_hash: await sha256(code), study_id: c.study_id, device: deviceInfo() });
+      await S.store.registerParticipant({ id: S.me.id, code_hash: await sha256(code), study_id: c.study_id, age: S.me.age, device: deviceInfo() });
     }
     startSession();
   }
@@ -521,7 +533,7 @@ function screenIntro() {
   const bar = h('i');
   start.className = 'cine-begin';
   start.textContent = 'Bắt đầu';
-  start.title = 'Đánh dấu ô đồng ý để bắt đầu';
+  start.title = needAge ? 'Nhập tuổi và đánh dấu ô đồng ý để bắt đầu' : 'Đánh dấu ô đồng ý để bắt đầu';
   const ready = () => { bar.style.width = '100%'; stepPct.textContent = '100%'; stepName.textContent = `Sẵn sàng. ${timeEl.textContent.replace(/\.$/, '')}. Nên bật tiếng.`; };
   setTimeout(() => { bar.style.width = '62%'; stepPct.textContent = '62%'; }, 60);
   setTimeout(ready, 700);
@@ -543,7 +555,8 @@ function screenIntro() {
         h('ul', null, c.consent.map(t => h('li', null, tpl(t))))),
       h('div', { class: 'cine-prog' }, bar),
       h('div', { class: 'cine-step' }, stepName, stepPct),
-      h('label', { class: 'cine-check' }, agree, h('span', null, 'Tôi từ 18 tuổi trở lên và đồng ý tham gia.')),
+      needAge ? h('div', { class: 'cine-age' }, h('label', { for: 'age' }, 'Tuổi của bạn'), ageIn, ageMsg) : null,
+      h('label', { class: 'cine-check' }, agree, h('span', null, needAge ? 'Tôi đồng ý tham gia.' : 'Tôi đồng ý tham gia tiếp.')),
       start,
       h('p', { class: 'cine-note' }, 'Quẹt ngón tay, bấm nút hoặc dùng phím mũi tên đều được.'),
       extra.length ? h('div', { class: 'cine-links' }, extra) : null,
@@ -611,10 +624,15 @@ function screenPlay() {
   // Mỗi video có nhiều câu hỏi (c.questions), hỏi lần lượt trên cùng một ô quẹt; khóa 15 giây chỉ áp cho câu đầu
   const qs = c.questions, q = qs[0];
   const stepEl = h('div', { class: 'qstep' }, qs.length > 1 ? `Câu 1/${qs.length}` : '');
-  const qEl = h('div', { class: 'qtext' }, q.text);
+  const qLabel = h('span', null, q.text);
+  const helpEl = h('div', { class: 'qhelp', hidden: true }, q.help || '');
+  const helpBtn = h('button', { class: 'qhelp-btn', type: 'button', 'aria-label': 'Giải thích câu hỏi', 'aria-expanded': 'false',
+    onclick: () => { helpEl.hidden = !helpEl.hidden; hintEl.hidden = !helpEl.hidden; helpBtn.setAttribute('aria-expanded', String(!helpEl.hidden)); } }, '?');
+  helpBtn.addEventListener('pointerdown', e => e.stopPropagation()); // không để nút "?" kích hoạt thao tác quẹt
+  const qEl = h('div', { class: 'qtext' }, qLabel, q.help ? helpBtn : null);
   const hintEl = h('div', { class: 'qhint' }, q.hint || '');
   const subEl = h('div', { class: 'sub' }, 'Quẹt hoặc bấm một nút bên dưới');
-  const pad = h('div', { class: 'pad', id: 'pad' }, stepEl, qEl, hintEl, subEl);
+  const pad = h('div', { class: 'pad', id: 'pad' }, stepEl, qEl, helpEl, hintEl, subEl);
   attachSwipe(pad);
 
   const mk = (cls, dir, label) => h('button', { class: 'act ' + cls, disabled: true, 'data-dir': dir, onclick: () => decide(dir) }, label);
@@ -640,7 +658,8 @@ function screenPlay() {
     stage, pad, actions, optional);
   cur.showStep = i => {
     const qi = qs[i];
-    stepEl.textContent = `Câu ${i + 1}/${qs.length}`; qEl.textContent = qi.text; hintEl.textContent = qi.hint || '';
+    stepEl.textContent = `Câu ${i + 1}/${qs.length}`; qLabel.textContent = qi.text; hintEl.textContent = qi.hint || '';
+    helpEl.textContent = qi.help || ''; helpEl.hidden = true; hintEl.hidden = false; helpBtn.setAttribute('aria-expanded', 'false'); helpBtn.style.display = qi.help ? '' : 'none';
     bL.textContent = '← ' + qi.left.label; bU.textContent = '↑ ' + qi.up.label; bR.textContent = qi.right.label + ' →';
     pad.classList.remove('step-in'); void pad.offsetWidth; pad.classList.add('step-in');
   };

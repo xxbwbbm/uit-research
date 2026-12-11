@@ -10,6 +10,7 @@ create table if not exists participants (
   code_hash   text unique not null,         -- băm SHA-256 của mã khôi phục, không lưu mã gốc
   study_id    text,
   device      jsonb,
+  age         smallint check (age is null or age between 18 and 99), -- tuổi người chấm, để tính tuổi trung bình
   created_at  timestamptz not null default now()
 );
 

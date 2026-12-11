@@ -587,3 +587,21 @@ html, body { overflow-x: hidden; }
 .pad.step-in { animation: stepIn .22s ease-out; }
 @keyframes stepIn { from { opacity: .3; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pad.step-in { animation: none; } }
+
+/* Nút "?" giải thích câu hỏi */
+.pad .qtext { display: flex; align-items: flex-start; justify-content: center; gap: 8px; }
+.qhelp-btn { flex: none; width: 24px; height: 24px; margin-top: 2px; border-radius: 50%; border: 1px solid var(--brass, #D2A55A); background: transparent;
+  color: var(--brass, #D2A55A); font: 600 .8rem/1 var(--mono, monospace); cursor: pointer; }
+.qhelp-btn[aria-expanded="true"] { background: var(--brass, #D2A55A); color: #050608; }
+.qhelp-btn:focus-visible { outline: 2px solid var(--brass, #D2A55A); outline-offset: 2px; }
+.pad .qhelp { text-align: left; font-size: .8rem; line-height: 1.45; color: var(--ink, #EFE5D0); background: rgba(210,165,90,.08);
+  border-left: 2px solid var(--brass, #D2A55A); padding: 8px 10px; margin: 4px 0 8px; }
+/* Ô nhập tuổi ở màn mở đầu */
+.cine-age { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 4px; }
+.cine-age label { font-size: .95rem; }
+.cine-age input { width: 88px; height: 40px; padding: 0 10px; border-radius: 0; border: 1px solid rgba(239,229,208,.22); background: rgba(5,6,8,.55);
+  color: var(--ink, #EFE5D0); font: 500 1rem var(--mono, monospace); }
+.cine-age input:focus { outline: none; border-color: var(--brass, #D2A55A); }
+.cine-age-msg { font-size: .8rem; color: #F0A08A; }
+.cine-age input::-webkit-outer-spin-button, .cine-age input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.cine-age input[type=number] { -moz-appearance: textfield; appearance: textfield; }

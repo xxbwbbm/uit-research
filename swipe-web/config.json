@@ -44,13 +44,13 @@
   "consent": [
     "Đây là nghiên cứu của sinh viên về mức độ phù hợp của video ngắn đối với trẻ em.",
     "Bạn sẽ xem {n} video, mỗi video tối thiểu {sec} giây, rồi quẹt để đánh giá.",
-    "Chúng tôi chỉ lưu câu trả lời, thời gian xem và loại thiết bị. Không lưu tên, email hay địa chỉ IP.",
+    "Chúng tôi chỉ lưu tuổi của bạn, câu trả lời, thời gian xem và loại thiết bị. Không lưu tên, email hay địa chỉ IP.",
     "Một số video có thể có nội dung gây khó chịu. Bạn có thể dừng bất cứ lúc nào.",
     "Thẻ mèo là phần thưởng vui: không phụ thuộc vào câu trả lời của bạn, không có giá trị tiền, tỉ lệ rơi được công khai."
   ],
   "swipe": {
     "id": "child_directed",
-    "text": "Video này có hướng tới trẻ em không?",
+    "text": "Video này có được làm cho trẻ em (dưới 13 tuổi) xem không?",
     "hint": "Nhân vật, nội dung hoặc cách nói được làm cho trẻ em xem.",
     "left": {
       "value": "no",
@@ -63,7 +63,8 @@
     "right": {
       "value": "yes",
       "label": "Có"
-    }
+    },
+    "help": "Video được làm cho trẻ em xem: nhân vật hoạt hình, đồ chơi, bài hát thiếu nhi, cách nói và nội dung đơn giản dành cho trẻ. Video làm cho người lớn mà chỉ có trẻ em xuất hiện thì chưa chắc là hướng tới trẻ em."
   },
   "followups": [],
   "tiers": [
@@ -159,7 +160,7 @@
   "questions": [
     {
       "id": "child_directed",
-      "text": "Video này có hướng tới trẻ em không?",
+      "text": "Video này có được làm cho trẻ em (dưới 13 tuổi) xem không?",
       "hint": "Nhân vật, nội dung hoặc cách nói được làm cho trẻ em xem.",
       "left": {
         "value": "no",
@@ -172,7 +173,8 @@
       "right": {
         "value": "yes",
         "label": "Có"
-      }
+      },
+      "help": "Video được làm cho trẻ em xem: nhân vật hoạt hình, đồ chơi, bài hát thiếu nhi, cách nói và nội dung đơn giản dành cho trẻ. Video làm cho người lớn mà chỉ có trẻ em xuất hiện thì chưa chắc là hướng tới trẻ em."
     },
     {
       "id": "problematic",
@@ -189,11 +191,12 @@
       "right": {
         "value": "yes",
         "label": "Có"
-      }
+      },
+      "help": "Tính theo chuẩn xếp hạng phim cho khán giả dưới 13 tuổi: bạo lực, máu me, cảnh đáng sợ, ngôn từ thô tục, nội dung tình dục hoặc gợi dục, rượu bia, thuốc lá, chất kích thích, hành vi nguy hiểm dễ bắt chước."
     },
     {
       "id": "distressing",
-      "text": "Video có thể gây tổn thương tinh thần cho người xem không?",
+      "text": "Video có thể gây tổn thương tinh thần cho trẻ em hoặc thiếu niên xem không?",
       "hint": "Ví dụ: chê bai, khiến người xem thấy mình có vấn đề, so sánh bản thân với người khác.",
       "left": {
         "value": "no",
@@ -206,7 +209,8 @@
       "right": {
         "value": "yes",
         "label": "Có"
-      }
+      },
+      "help": "Nội dung có thể khiến người xem thấy tệ về bản thân: chê bai ngoại hình hoặc cân nặng, ngụ ý người xem \"có vấn đề\", khuyến khích so sánh bản thân với người khác."
     },
     {
       "id": "ai_generated",
@@ -223,7 +227,9 @@
       "right": {
         "value": "yes",
         "label": "Có"
-      }
+      },
+      "help": "Chỉ cần theo cảm nhận của bạn, không cần chắc chắn. Nếu không đoán được thì chọn Không rõ."
     }
-  ]
+  ],
+  "min_age": 18
 }
