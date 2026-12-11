@@ -152,7 +152,7 @@
     }
   ],
   "debug": {
-    "pass_sha256": "6ef162680a2350192c1c518b29ca771898cfafc4bc8fb62ea80f54cc8c54541d",
+    "pass_sha256": "919d075cbb9246ce1c0e83b551f92f5e4fd817795e4b26214c71b9c3d7c16aa4",
     "note": "Mã debug lưu dạng băm SHA-256 của '<study_id>:<mã>'. Đổi mã: python tools/set_debug_pass.py"
   }
 }
