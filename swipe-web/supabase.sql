@@ -168,3 +168,34 @@ revoke execute on function get_videos(text) from authenticated;
 
 insert into storage.buckets (id, name, public) values ('cards', 'cards', true) on conflict (id) do nothing;
 -- Nạp danh sách thẻ từ cards.json: python tools/cards_to_sql.py > cards_seed.sql rồi chạy trong SQL Editor.
+
+-- ===== 12/12/2026: lý do "Không rõ" và báo lỗi video (chỉ THÊM, không đổi bảng cũ) =====
+alter table public.ratings add column if not exists unsure_reason text;  -- ngon_ngu | mat_ngu_canh | trung_lap | kho_chon | khac
+alter table public.ratings drop constraint if exists ratings_unsure_reason_len;
+alter table public.ratings add constraint ratings_unsure_reason_len check (unsure_reason is null or char_length(unsure_reason) <= 40);
+
+create table if not exists public.video_reports (
+  id           bigint generated always as identity primary key,
+  study_id     text not null,
+  config_version text,
+  session_id   uuid,
+  rater_id     uuid,
+  video_id     text not null,
+  platform     text,
+  position     int,
+  report_type  text not null check (char_length(report_type) <= 40),  -- khong_phat | khong_tieng | da_xoa | khac
+  auto         boolean not null default false,                        -- true: trình phát tự báo video bị xóa/chặn
+  error_code   text check (error_code is null or char_length(error_code) <= 40),
+  watched_ms   int,
+  device       jsonb,
+  created_at   timestamptz not null default now()
+);
+alter table public.video_reports enable row level security;
+drop policy if exists anon_insert_video_reports on public.video_reports;
+create policy anon_insert_video_reports on public.video_reports for insert to anon with check (true);
+revoke all on public.video_reports from anon, authenticated;
+grant insert on public.video_reports to anon;
+-- Video bị báo lỗi KHÔNG tự bị loại. Nhóm xem báo cáo rồi tắt bằng tay:
+--   select video_id, report_type, count(distinct rater_id) from video_reports group by 1,2 order by 3 desc;
+--   update videos set active = false where study_id = 'pilot-001' and id = '<video_id>';
+-- Hoàn tác (chỉ khi cần): drop table public.video_reports; alter table public.ratings drop column unsure_reason;

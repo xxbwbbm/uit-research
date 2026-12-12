@@ -103,7 +103,7 @@ python tools/make_videos_json.py videos.csv videos.json
 ```
 CSV theo mẫu `tools/demo_videos.csv`. Video kiểm tra đặt `gold = true` và `expected` = `yes`, `no` hoặc `unsure`.
 
-**Video không phát được** (bị xóa, chủ kênh tắt nhúng, lỗi mạng): web tự bỏ qua, ghi một dòng `_status = embed_error:...` rồi lấy video dự phòng.
+**Video không phát được:** người chấm bấm **“⚠ Báo lỗi video”** (bấm được ngay, không chờ 15 giây), chọn 1 trong 4 loại (không phát được / không có tiếng / đã bị xóa hoặc chặn / khác). Web ghi vào bảng `video_reports`, bỏ câu trả lời dở của video đó và thay video khác **ở đúng vị trí** (vẫn là 4/15). Khi trình phát báo chắc chắn video không tồn tại hoặc bị chặn nhúng (YouTube 2/100/101/150, TikTok 1001, file mp4 lỗi) thì web tự làm việc này (`auto = true`); lỗi khác chỉ hiện nhắc bấm báo lỗi. Video bị báo lỗi **không tự bị loại** khỏi khảo sát; nhóm xem `video_reports` rồi tắt video bằng tay (`videos.active = false`). Người đã báo lỗi một video sẽ không gặp lại video đó.
 
 **Thử một video bất kỳ:** thêm `?video=<link>` vào URL (video đó hiện đầu phiên), hoặc dùng "Thử video" trong bảng debug.
 
@@ -158,6 +158,7 @@ Bảng `ratings`, mỗi dòng là một câu trả lời:
 `study_id, config_version, session_id, rater_id, video_id, platform, question_id, value, position, is_gold, watched_ms, dwell_ms, swipe_ms, muted, device, created_at`
 
 - `question_id` là `child_directed`, `problematic`, `distressing` hoặc `ai_generated`; `value` là `yes`, `no` hoặc `unsure`. Khi tái hiện bài gốc, `unsure` được tính là 0 (bài gốc: 1 = có, 0 = không có hoặc không rõ). `swipe_ms` là thời gian trả lời riêng từng câu.
+- `unsure_reason`: chỉ có khi `value = unsure`, là lý do người chấm chọn (`ngon_ngu` không hiểu ngôn ngữ, `mat_ngu_canh` video bị mất ngữ cảnh, `trung_lap` nội dung trung lập, `kho_chon` khó đưa ra lựa chọn, `khac` khác). Danh sách lý do nằm ở `unsure_reasons` trong `config.json`.
 - Bảng `participants` có cột `age` (tuổi người chấm, 18–99, hỏi một lần ở màn mở đầu). Người đã vào web trước khi có câu hỏi tuổi được hỏi lại ở lần sau; tuổi của họ lưu thành dòng `question_id = '_age'` trong `ratings` (vì `participants` không cho sửa). Tuổi trung bình: `select round(avg(a),1), count(*) from (select p.id, coalesce(p.age, (select max(r.value)::int from ratings r where r.rater_id = p.id and r.question_id = '_age')) a from participants p where p.study_id = 'pilot-001') t where a is not null;`
 - `watched_ms`: thời gian video **thực sự phát**, không tính lúc tạm dừng hay ẩn tab. Khi phân tích, loại các dòng có `watched_ms` < 15000.
 - `dwell_ms`: thời gian từ lúc hiện video đến lúc trả lời.
@@ -165,7 +166,7 @@ Bảng `ratings`, mỗi dòng là một câu trả lời:
 - `is_gold`: video kiểm tra; so với `expected` trong `videos.json` để lọc người chấm ẩu.
 - `muted`: video có đang tắt tiếng lúc trả lời không.
 - `question_id = _session`: dòng tổng kết một phiên. `dwell_ms` là thời gian cả phiên, `watched_ms` là tổng thời gian video thực sự phát.
-- `question_id = _status`: video không phát được (`embed_error:...`).
+- Từ `config_version = 1-q4-r1`, video lỗi ghi ở bảng `video_reports` thay cho dòng `_status = embed_error:...` (dữ liệu cũ vẫn giữ nguyên).
 
 Thời gian trung bình hiện ở màn giới thiệu là thời gian chấm **một** video. Con số này tính từ `dwell_ms` của câu hỏi chính, cần ít nhất 5 lượt, bỏ các lượt dưới 3 giây hoặc trên 5 phút.
 

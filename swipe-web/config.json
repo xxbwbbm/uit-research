@@ -1,6 +1,6 @@
 {
   "study_id": "pilot-001",
-  "config_version": "1-q4",
+  "config_version": "1-q4-r1",
   "title": "Đánh giá video ngắn cho trẻ em",
   "min_watch_seconds": 15,
   "session_size": 15,
@@ -231,5 +231,45 @@
       "help": "Chỉ cần theo cảm nhận của bạn, không cần chắc chắn. Nếu không đoán được thì chọn Không rõ."
     }
   ],
-  "min_age": 18
+  "min_age": 18,
+  "unsure_reasons": [
+    {
+      "id": "ngon_ngu",
+      "label": "Không hiểu ngôn ngữ"
+    },
+    {
+      "id": "mat_ngu_canh",
+      "label": "Video bị mất ngữ cảnh"
+    },
+    {
+      "id": "trung_lap",
+      "label": "Video có nội dung trung lập"
+    },
+    {
+      "id": "kho_chon",
+      "label": "Khó đưa ra lựa chọn"
+    },
+    {
+      "id": "khac",
+      "label": "Khác"
+    }
+  ],
+  "report_types": [
+    {
+      "id": "khong_phat",
+      "label": "Không phát được"
+    },
+    {
+      "id": "khong_tieng",
+      "label": "Không có tiếng"
+    },
+    {
+      "id": "da_xoa",
+      "label": "Video đã bị xóa hoặc bị chặn"
+    },
+    {
+      "id": "khac",
+      "label": "Khác"
+    }
+  ]
 }

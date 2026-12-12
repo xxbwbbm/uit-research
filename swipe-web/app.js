@@ -96,6 +96,7 @@ function localStore() {
     async flush() {},
     async registerParticipant(p) { LS.push('swipe:participants', [p]); },
     async addRatings(rows) { LS.push('swipe:ratings', rows); },
+    async addReport(r) { LS.push('swipe:reports', [r]); },
     async addInventory(rows) { LS.push('swipe:inventory', rows); },
     async videoCounts(study, qid) {
       const o = {}, seen = {};
@@ -141,6 +142,7 @@ function supabaseStore(b) {
     },
     registerParticipant: p => send('participants', [p]),
     addRatings: rows => send('ratings', rows),
+    addReport: r => send('video_reports', [r]),
     addInventory: rows => send('inventory', rows),
     async videoCounts(study, qid) {
       try {
@@ -580,12 +582,13 @@ function screenIntro() {
 function buildQueue(counts) {
   const c = S.cfg;
   const seen = new Set(LS.get('swipe:seen', []));
+  const reported = new Set(LS.get('swipe:reported', [])); // video chính người này đã báo lỗi: không phát lại cho họ
   const gold = shuffle(S.videos.filter(v => v.gold)).slice(0, c.gold_per_session);
   // cân bằng: video chưa xem trước, rồi đến video có ít lượt đánh giá nhất; bốc ngẫu nhiên khi bằng nhau
-  const notFull = S.videos.filter(v => !v.gold && !(v.target_votes && (counts[v.id] || 0) >= v.target_votes));
+  const notFull = S.videos.filter(v => !v.gold && !reported.has(v.id) && !(v.target_votes && (counts[v.id] || 0) >= v.target_votes));
   const need0 = c.session_size - gold.length;
   // video đã đủ số lượt (target_votes) chỉ được dùng lại khi không còn đủ video khác
-  const normal = (notFull.length >= need0 ? notFull : S.videos.filter(v => !v.gold))
+  const normal = (notFull.length >= need0 ? notFull : S.videos.filter(v => !v.gold && !reported.has(v.id)))
     .map(v => ({ v, k: (seen.has(v.id) ? 100000 : 0) + (counts[v.id] || 0) + Math.random() * 0.99 }))
     .sort((a, b) => a.k - b.k).map(x => x.v);
   const need = c.session_size - gold.length;
@@ -657,7 +660,17 @@ function screenPlay() {
   const qEl = h('div', { class: 'qtext' }, qLabel, q.help ? helpBtn : null);
   const hintEl = h('div', { class: 'qhint' }, q.hint || '');
   const subEl = h('div', { class: 'sub' }, 'Quẹt hoặc bấm một nút bên dưới');
-  const pad = h('div', { class: 'pad', id: 'pad' }, stepEl, qEl, helpEl, hintEl, subEl);
+  // Khi chọn "Không rõ": hỏi lý do (bắt buộc chọn 1) rồi mới sang câu tiếp
+  const reasonList = c.unsure_reasons || [];
+  const reasonsEl = h('div', { class: 'reasons', hidden: true, role: 'group', 'aria-label': 'Lý do không rõ' },
+    h('div', { class: 'reasons-title' }, 'Vì sao bạn không rõ?'),
+    h('div', { class: 'reasons-list' }, reasonList.map((r, i) => {
+      const b = h('button', { class: 'reason', type: 'button', onclick: () => pickReason(r.id) }, h('span', { class: 'rk' }, String(i + 1)), r.label);
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      return b;
+    })),
+    (() => { const b = h('button', { class: 'reason-back', type: 'button', onclick: () => cancelReason() }, '← Chọn lại câu trả lời'); b.addEventListener('pointerdown', e => e.stopPropagation()); return b; })());
+  const pad = h('div', { class: 'pad', id: 'pad' }, stepEl, qEl, helpEl, hintEl, reasonsEl, subEl);
   attachSwipe(pad);
 
   const mk = (cls, dir, label) => h('button', { class: 'act ' + cls, disabled: true, 'data-dir': dir, onclick: () => decide(dir) }, label);
@@ -679,10 +692,21 @@ function screenPlay() {
   render(
     h('div', { class: 'topbar' },
       backBtn,
+      h('button', { class: 'rptbtn', type: 'button', onclick: openReportSheet, 'aria-label': 'Báo lỗi video' }, '⚠ Báo lỗi video'),
       h('div', { class: 'count' }, `${s.answered + 1}/${c.session_size}`),
       h('div', { class: 'progress' }, h('i', { style: { width: (s.answered / c.session_size * 100) + '%' } }))),
     stage, pad, actions, optional);
+  cur.showReasons = () => {
+    reasonsEl.hidden = false; hintEl.hidden = true; helpEl.hidden = true; subEl.hidden = true;
+    [bL, bU, bR].forEach(b => { b.disabled = true; });
+    const f = reasonsEl.querySelector('.reason'); if (f) f.focus({ preventScroll: true });
+  };
+  cur.hideReasons = () => {
+    reasonsEl.hidden = true; hintEl.hidden = false; subEl.hidden = false;
+    if (isUnlocked()) [bL, bU, bR].forEach(b => { b.disabled = false; });
+  };
   cur.showStep = i => {
+    reasonsEl.hidden = true; subEl.hidden = false;
     const qi = qs[i];
     stepEl.textContent = `Câu ${i + 1}/${qs.length}`; qLabel.textContent = qi.text; hintEl.textContent = qi.hint || '';
     helpEl.textContent = qi.help || ''; helpEl.hidden = true; hintEl.hidden = false; helpBtn.setAttribute('aria-expanded', 'false'); helpBtn.style.display = qi.help ? '' : 'none';
@@ -695,6 +719,7 @@ function screenPlay() {
     const left = player.ended ? 0 : Math.max(0, needMs - w);
     bar.style.width = Math.min(100, w / needMs * 100) + '%';
     actions.style.setProperty('--p', Math.min(1, w / needMs).toFixed(3));
+    if (cur && cur.awaitReason) return; // đang chọn lý do "Không rõ": giữ nguyên màn chọn
     if (left > 0) subEl.textContent = `Xem thêm ${Math.ceil(left / 1000)} giây để mở nút trả lời`;
     if (left <= 0) {
       subEl.textContent = 'Quẹt hoặc bấm một nút bên dưới';
@@ -735,6 +760,12 @@ function attachSwipe(pad) {
 
 function onKey(e) {
   if (!cur || !$('#pad')) return;
+  if (cur.awaitReason) {
+    const list = S.cfg.unsure_reasons || [], n = Number(e.key);
+    if (n >= 1 && n <= list.length) { e.preventDefault(); pickReason(list[n - 1].id); }
+    else if (e.key === 'Escape') { e.preventDefault(); cancelReason(); }
+    return;
+  }
   const m = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up' }[e.key];
   if (m) { e.preventDefault(); decide(m); }
 }
@@ -748,8 +779,18 @@ function baseRow(extra) {
   }, extra);
 }
 
-function decide(dir) {
-  if (!cur || cur.busy) return;
+function pickReason(id) {
+  if (!cur || !cur.awaitReason) return;
+  const dir = cur.awaitReason; cur.awaitReason = null; cur.hideReasons();
+  decide(dir, id);
+}
+function cancelReason() {
+  if (!cur || !cur.awaitReason) return;
+  cur.awaitReason = null; cur.hideReasons();
+}
+
+function decide(dir, reason) {
+  if (!cur || cur.busy || cur.awaitReason) return;
   const pad = $('#pad');
   if (!isUnlocked()) {
     const left = Math.ceil((cur.needMs - cur.player.watchedMs()) / 1000);
@@ -758,10 +799,11 @@ function decide(dir) {
     return;
   }
   const qs = S.cfg.questions, q = qs[cur.step], choice = q[dir];
+  if (choice.value === 'unsure' && (S.cfg.unsure_reasons || []).length && !reason) { cur.awaitReason = dir; cur.showReasons(); return; }
   const now = performance.now();
   // swipe_ms: thời gian trả lời câu này (câu đầu tính từ lúc mở khóa, các câu sau tính từ câu trước)
   const from = cur.step === 0 ? cur.unlockedAt : cur.lastAt;
-  cur.answers.push({ id: q.id, value: choice.value, ms: from ? Math.round(now - from) : null });
+  cur.answers.push({ id: q.id, value: choice.value, reason: choice.value === 'unsure' ? (reason || null) : null, ms: from ? Math.round(now - from) : null });
   cur.lastAt = now;
   if (cur.step < qs.length - 1) {
     cur.step++;
@@ -775,8 +817,8 @@ function decide(dir) {
     watched_ms: Math.round(cur.player.watchedMs()), dwell_ms: Math.round(now - cur.shownAt),
     muted: cur.player.muted(), device: deviceInfo(),
   };
-  const rows = cur.answers.map(a => baseRow({ question_id: a.id, value: a.value, swipe_ms: a.ms, ...meta }));
-  for (const [fid, val] of Object.entries(cur.fu)) if (val !== undefined) rows.push(baseRow({ question_id: fid, value: val, swipe_ms: null, ...meta }));
+  const rows = cur.answers.map(a => baseRow({ question_id: a.id, value: a.value, unsure_reason: a.reason, swipe_ms: a.ms, ...meta }));
+  for (const [fid, val] of Object.entries(cur.fu)) if (val !== undefined) rows.push(baseRow({ question_id: fid, value: val, unsure_reason: null, swipe_ms: null, ...meta }));
   S.store.addRatings(rows);
   if (!cur.v.gold) LS.push('swipe:seen', [cur.v.id]);
   const s = S.session; s.answered++; s.pos++; s.watchedTotal += meta.watched_ms; s.times.push(meta.dwell_ms);
@@ -785,14 +827,66 @@ function decide(dir) {
   setTimeout(screenPlay, 200);
 }
 
+// Mã lỗi trình phát cho biết chắc video không xem được (bị xóa, riêng tư, sai ID, chủ kênh chặn nhúng):
+// YouTube 2/100/101/150, TikTok 1001 INVALID_VIDEO, file mp4 không tải được. Lỗi khác có thể chỉ tạm thời.
+const BLOCKED_ERRORS = new Set(['yt_2', 'yt_100', 'yt_101', 'yt_150', 'tt_1001', 'file']);
+
 function onVideoFail(reason) {
   if (!cur) return;
+  if (BLOCKED_ERRORS.has(reason)) {
+    reportAndReplace('da_xoa', true, reason, 'Video này không xem được (đã bị xóa hoặc bị chặn), đã đổi sang video khác.');
+  } else {
+    cur.softError = reason; // lỗi có thể tạm thời: để người chấm tự quyết định có báo lỗi không
+    toast('Video đang gặp lỗi phát. Nếu không xem được, bấm “Báo lỗi video”.');
+  }
+}
+
+// Video thay thế cho đúng vị trí hiện tại: lấy video dự phòng, hết dự phòng thì bốc video khác chưa có trong phiên
+function nextReplacement() {
   const s = S.session;
-  S.store.addRatings([baseRow({ question_id: '_status', value: 'embed_error:' + reason, watched_ms: 0, dwell_ms: 0, swipe_ms: null, muted: null, device: deviceInfo() })]);
-  clearInterval(cur.timer); cur.player.destroy();
-  s.queue.splice(s.pos, 1, ...(s.spares.length ? [s.spares.shift()] : []));
-  toast('Video này không phát được, đã chuyển sang video khác.');
+  if (s.spares.length) return s.spares.shift();
+  const used = new Set(s.queue.map(v => v.id));
+  const reported = new Set(LS.get('swipe:reported', []));
+  const seen = new Set(LS.get('swipe:seen', []));
+  const pool = S.videos.filter(v => !v.gold && !used.has(v.id) && !reported.has(v.id));
+  const fresh = pool.filter(v => !seen.has(v.id));
+  const pick = (fresh.length ? fresh : pool);
+  return pick.length ? pick[Math.floor(Math.random() * pick.length)] : null;
+}
+
+// Ghi báo lỗi (không ghi lượt chấm, bỏ câu trả lời dở của video này) rồi thay video khác ở đúng vị trí đó
+function reportAndReplace(type, auto, errorCode, msg) {
+  if (!cur || cur.reported) return;
+  cur.reported = true;
+  const s = S.session, c = S.cfg;
+  S.store.addReport({
+    study_id: c.study_id, config_version: c.config_version, session_id: s.id, rater_id: S.me.id,
+    video_id: cur.v.id, platform: cur.v.platform || 'youtube', position: s.answered + 1,
+    report_type: type, auto: !!auto, error_code: errorCode || cur.softError || null,
+    watched_ms: Math.round(cur.player.watchedMs()), device: deviceInfo(), created_at: new Date().toISOString(),
+  });
+  LS.push('swipe:reported', [cur.v.id]);
+  clearInterval(cur.timer); try { cur.player.destroy(); } catch {}
+  const next = nextReplacement();
+  s.queue.splice(s.pos, 1, ...(next ? [next] : []));
+  cur = null;
+  toast(msg || 'Đã ghi báo lỗi, đổi sang video khác.');
   screenPlay();
+}
+
+function openReportSheet() {
+  if (!cur || cur.reported) return;
+  const types = S.cfg.report_types || [{ id: 'khac', label: 'Video bị lỗi' }];
+  const close = () => wrap.remove();
+  const wrap = h('div', { class: 'rpt-wrap', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rpt-title' },
+    h('div', { class: 'rpt-sheet' },
+      h('div', { class: 'rpt-title', id: 'rpt-title' }, 'Video bị lỗi gì?'),
+      h('div', { class: 'rpt-sub' }, 'Video này sẽ được đổi sang video khác và không tính vào phần chấm của bạn.'),
+      ...types.map(t => h('button', { class: 'rpt-opt', type: 'button', onclick: () => { close(); reportAndReplace(t.id, false, null); } }, t.label)),
+      h('button', { class: 'rpt-cancel', type: 'button', onclick: close }, 'Hủy')));
+  wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+  document.body.append(wrap);
+  const first = wrap.querySelector('.rpt-opt'); if (first) first.focus();
 }
 
 /* ---------- màn hình: kết thúc phiên ---------- */

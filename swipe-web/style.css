@@ -622,3 +622,26 @@ html, body { overflow-x: hidden; }
 .topbar .backbtn:hover { color: var(--ink, #EFE5D0); border-color: var(--brass, #D2A55A); }
 .topbar .backbtn.armed { color: #050608; background: var(--brass, #D2A55A); border-color: var(--brass, #D2A55A); }
 .topbar .backbtn:focus-visible { outline: 2px solid var(--brass, #D2A55A); outline-offset: 2px; }
+
+/* Lý do khi chọn "Không rõ" */
+.pad .reasons { text-align: left; margin: 6px 0 2px; }
+.pad .reasons-title { font-weight: 600; font-size: .9rem; margin-bottom: 8px; color: var(--ink, #EFE5D0); }
+.pad .reasons-list { display: grid; gap: 6px; }
+.pad .reason { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 12px; text-align: left;
+  border: 1px solid rgba(210,165,90,.45); border-radius: 0; background: rgba(5,6,8,.5); color: var(--ink, #EFE5D0); font: 500 .88rem var(--body, inherit); cursor: pointer; }
+.pad .reason:hover, .pad .reason:focus-visible { border-color: var(--brass, #D2A55A); background: rgba(210,165,90,.12); outline: none; }
+.pad .reason .rk { flex: none; width: 20px; height: 20px; display: grid; place-items: center; font: 600 .72rem var(--mono, monospace); color: var(--brass, #D2A55A); border: 1px solid rgba(210,165,90,.5); }
+.pad .reason-back { margin-top: 8px; background: none; border: 0; color: var(--ink-2, #B9AE99); font: 500 .8rem var(--body, inherit); cursor: pointer; padding: 4px 0; }
+.pad .reason-back:hover { color: var(--ink, #EFE5D0); }
+/* Nút báo lỗi video */
+.topbar .rptbtn { flex: none; height: 32px; padding: 0 10px; border: 1px solid rgba(240,160,138,.45); border-radius: 0; background: transparent;
+  color: #F0A08A; font: 500 .78rem var(--body, inherit); cursor: pointer; white-space: nowrap; }
+.topbar .rptbtn:hover, .topbar .rptbtn:focus-visible { background: rgba(240,160,138,.12); outline: none; }
+.rpt-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(5,6,8,.72); padding: 16px; }
+.rpt-sheet { width: min(360px, 100%); background: #0d0f13; border: 1px solid rgba(210,165,90,.55); border-left: 3px solid var(--brass, #D2A55A); padding: 18px; display: grid; gap: 8px; color: var(--ink, #EFE5D0); }
+.rpt-title { font-weight: 600; font-size: 1rem; }
+.rpt-sub { font-size: .8rem; color: var(--ink-2, #B9AE99); margin-bottom: 4px; line-height: 1.4; }
+.rpt-opt { min-height: 42px; text-align: left; padding: 8px 12px; border: 1px solid rgba(239,229,208,.22); border-radius: 0; background: transparent; color: var(--ink, #EFE5D0); font: 500 .9rem var(--body, inherit); cursor: pointer; }
+.rpt-opt:hover, .rpt-opt:focus-visible { border-color: var(--brass, #D2A55A); background: rgba(210,165,90,.1); outline: none; }
+.rpt-cancel { justify-self: end; background: none; border: 0; color: var(--ink-2, #B9AE99); cursor: pointer; padding: 6px 0; font: 500 .85rem var(--body, inherit); }
+@media (max-width: 420px) { .topbar .rptbtn { padding: 0 8px; font-size: .72rem; } .topbar .backbtn { padding: 0 8px; } }
